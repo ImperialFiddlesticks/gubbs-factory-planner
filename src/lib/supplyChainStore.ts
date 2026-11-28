@@ -1,27 +1,36 @@
 import { create } from 'zustand'
-import { MATERIALS } from '@/lib/supplyChain'
+import { DEFAULT_INVENTORY, MAX_INVENTORY, MAX_SEVERITY, type ActionId, type ScenarioId } from '@/lib/supplyChain'
 
-/** Supply Chain Simulator state, separate from the planner store so the layout is never touched. */
+const defaults = { scenario: 'increased-demand' as ScenarioId, severity: 0, inventory: DEFAULT_INVENTORY, actions: [] as ActionId[] }
 interface SupplyChainState {
   open: boolean
   materialId: string
-  delayDays: number
-  useAlternative: boolean
+  scenario: ScenarioId
+  severity: number
+  inventory: number
+  actions: ActionId[]
   setOpen: (open: boolean) => void
   setMaterial: (id: string) => void
-  setDelay: (days: number) => void
-  setUseAlternative: (on: boolean) => void
+  setScenario: (scenario: ScenarioId) => void
+  setSeverity: (severity: number) => void
+  setInventory: (inventory: number) => void
+  applyAction: (action: ActionId) => void
+  resetActions: () => void
   reset: () => void
+  runDemo: () => void
 }
-
+/** Deliberately separate from planner data and browser persistence. */
 export const useSupplyChain = create<SupplyChainState>((set) => ({
+  ...defaults,
   open: false,
-  materialId: MATERIALS[0]!.id,
-  delayDays: 0,
-  useAlternative: false,
+  materialId: 'aluminium',
   setOpen: (open) => set({ open }),
-  setMaterial: (materialId) => set({ materialId, delayDays: 0, useAlternative: false }),
-  setDelay: (delayDays) => set({ delayDays }),
-  setUseAlternative: (useAlternative) => set({ useAlternative }),
-  reset: () => set({ delayDays: 0, useAlternative: false }),
+  setMaterial: (materialId) => set({ materialId, actions: [] }),
+  setScenario: (scenario) => set({ scenario, actions: [] }),
+  setSeverity: (severity) => set({ severity: Math.min(MAX_SEVERITY, Math.max(0, severity)) }),
+  setInventory: (inventory) => set({ inventory: Math.min(MAX_INVENTORY, Math.max(0, inventory)) }),
+  applyAction: (action) => set((state) => ({ actions: [...new Set([...state.actions, action])] })),
+  resetActions: () => set({ actions: [] }),
+  reset: () => set({ ...defaults, materialId: 'aluminium' }),
+  runDemo: () => set({ open: true, materialId: 'aluminium', scenario: 'increased-demand', severity: 50, inventory: 10, actions: [] }),
 }))

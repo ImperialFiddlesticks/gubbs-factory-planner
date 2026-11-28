@@ -7,6 +7,10 @@ import { flowPaths, flowPosition, trafficCells, type FlowKind } from '@/lib/simu
 import { crossingPoints } from '@/lib/truckLogistics'
 import { usePlanner } from '@/store'
 import { WorkerView } from '@/components/WorkerView'
+import { SupplyChainPanel } from '@/components/SupplyChainPanel'
+import { useSupplyChain } from '@/lib/supplyChainStore'
+import { getMaterial, simulate, stationStatus } from '@/lib/supplyChain'
+import { STATUS_COLOURS } from '@/lib/resilienceVisuals'
 import type { Floorplan, Point } from '@/types'
 
 const colors: Record<FlowKind, string> = { material: '#f4a83b', worker: '#2ce0bd', truck: '#5ca7ff' }
@@ -19,6 +23,10 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
   const pillars = usePlanner((s) => s.pillars)
   const trucks = usePlanner((s) => s.truckRoutes)
   const workers = usePlanner((s) => s.pedestrianRoutes)
+  const resilience = useSupplyChain()
+  const hits = useRef<{ id: string; affected: boolean; path: Path2D }[]>([])
+  const [selectedStationId, setSelectedStationId] = useState<string | null>(() => usePlanner.getState().selectedId)
+  const pointerStart = useRef<(Point & { moved: boolean }) | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const elapsed = useRef(0)
@@ -34,18 +42,22 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
   const crossings = useMemo(() => trucks.flatMap((truck) => workers.flatMap((worker) => crossingPoints(truck, worker))), [trucks, workers])
   const cells = useMemo(() => trafficCells(paths, cellSize), [paths])
   const limit = useMemo(() => cells.reduce((max, cell) => Math.max(max, cell.count), 1), [cells])
+  const result = useMemo(() => simulate(resilience), [resilience])
+  const material = getMaterial(resilience.materialId)
   const blocks = useMemo(() => [
     ...machines.flatMap((machine) => {
       const type = machineTypeFor(machine)
-      return type ? [{ corners: rectCorners(bodyRect(type, machine)), height: machine.height ?? type.height ?? 1000, color: machine.colour ?? (type.conveyor ? '#b8874d' : '#668ab5') }] : []
+      const status = resilience.open && type && !type.conveyor ? stationStatus(type.category, material, result) : null
+      return type ? [{ id: machine.id, affected: status !== null, corners: rectCorners(bodyRect(type, machine)), height: machine.height ?? type.height ?? 1000, color: status ? STATUS_COLOURS[status] : machine.colour ?? (type.conveyor ? '#b8874d' : '#668ab5') }] : []
     }),
-    ...walls.map((wall) => ({ corners: rectCorners(boxToRect(wallBox(wall))), height: floor.height ?? 3000, color: '#667582' })),
-    ...pillars.map((pillar) => ({ corners: rectCorners(boxToRect(pillarBox(pillar))), height: floor.height ?? 3000, color: '#8293a1' })),
-  ], [machines, walls, pillars, floor.height])
+    ...walls.map((wall) => ({ id: wall.id, affected: false, corners: rectCorners(boxToRect(wallBox(wall))), height: floor.height ?? 3000, color: '#667582' })),
+    ...pillars.map((pillar) => ({ id: pillar.id, affected: false, corners: rectCorners(boxToRect(pillarBox(pillar))), height: floor.height ?? 3000, color: '#8293a1' })),
+  ], [machines, walls, pillars, floor.height, material, resilience.open, result])
 
   useEffect(() => { dialog.current?.showModal() }, [])
 
   useEffect(() => {
+    if (workerMode) return
     const element = canvas.current
     const ctx = element?.getContext('2d')
     if (!element || !ctx) return
@@ -68,6 +80,7 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, width, height)
+      hits.current = []
       const angle = threeD ? camera.angle : 0
       const tilt = threeD ? camera.tilt : Math.PI / 2
       const c = Math.cos(angle), s = Math.sin(angle)
@@ -111,13 +124,24 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
       for (const block of ordered) {
         const bottom = block.corners.map((p) => project(p))
         const top = block.corners.map((p) => project(p, block.height))
+        const hitPath = new Path2D()
+        const addHitFace = (points: Point[]) => {
+          points.forEach((point, index) => { if (index === 0) hitPath.moveTo(point.x, point.y); else hitPath.lineTo(point.x, point.y) })
+          hitPath.closePath()
+        }
         if (threeD) {
           for (let i = 0; i < bottom.length; i++) {
             const j = (i + 1) % bottom.length
-            if (bottom[j].x < bottom[i].x) polygon([bottom[i], bottom[j], top[j], top[i]], i % 2 ? '#395066' : '#304257', '#233444')
+            if (bottom[j].x < bottom[i].x) {
+              const face = [bottom[i], bottom[j], top[j], top[i]]
+              polygon(face, block.affected ? block.color : i % 2 ? '#395066' : '#304257', '#233444')
+              addHitFace(face)
+            }
           }
         }
         polygon(top, block.color, '#273f55')
+        addHitFace(top)
+        if (resilience.open) hits.current.push({ id: block.id, affected: block.affected, path: hitPath })
       }
       for (const p of crossings) {
         const q = project(p, 130)
@@ -222,7 +246,7 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
     }
     if (playing) frame = requestAnimationFrame(tick)
     return () => { resize.disconnect(); cancelAnimationFrame(frame) }
-  }, [blocks, camera, cells, crossings, floor, heat, limit, paths, playing, reset, threeD])
+  }, [blocks, camera, cells, crossings, floor, heat, limit, paths, playing, reset, threeD, workerMode, resilience.open])
 
   const distance = (kind: FlowKind) => (paths.filter((path) => path.kind === kind).reduce((sum, path) => sum + path.length, 0) / 1000).toFixed(1)
   return (
@@ -237,6 +261,7 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
           <h1 id="simulation-title" className="mr-auto text-sm font-semibold">Factory simulation</h1>
           <Button variant={workerMode ? 'secondary' : 'outline'} size="sm" aria-pressed={workerMode} onClick={() => setWorkerMode((value) => !value)}>Worker view</Button>
           {!workerMode && <>
+          <Button variant={resilience.open ? 'secondary' : 'outline'} size="sm" aria-pressed={resilience.open} onClick={() => resilience.setOpen(!resilience.open)}>Production resilience</Button>
           <Button variant="outline" size="sm" onClick={() => setThreeD((value) => !value)}>{threeD ? '2D view' : '3D view'}</Button>
           <Button variant="secondary" size="sm" disabled={!paths.length} onClick={() => setPlaying((value) => !value)}>{playing ? 'Pause' : 'Play'}</Button>
           <Button variant="outline" size="sm" onClick={() => { elapsed.current = 0; setPlaying(false); setReset((value) => value + 1) }}>Reset playback</Button>
@@ -245,17 +270,22 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
           <Button variant="outline" size="sm" onClick={onClose}>Back to planner</Button>
         </header>
         {workerMode ? <div className="min-h-0 flex-1"><WorkerView floor={floor} /></div> : <>
-        <div className="relative min-h-0 flex-1 bg-[#132431]">
+        <div className={`relative min-h-0 flex-1 bg-[#132431] ${resilience.open ? 'sm:mr-[426px]' : ''}`}>
           <canvas
             ref={canvas}
             aria-label={threeD ? '3D factory visualization' : '2D factory visualization'}
             className={'block h-full w-full touch-none ' + (threeD ? 'cursor-grab active:cursor-grabbing' : '')}
             onPointerDown={(event) => {
-              if (!threeD || event.button !== 0) return
+              if (event.button !== 0) return
+              pointerStart.current = { x: event.clientX, y: event.clientY, moved: false }
+              if (!threeD) return
               drag.current = { x: event.clientX, y: event.clientY }
               event.currentTarget.setPointerCapture(event.pointerId)
             }}
             onPointerMove={(event) => {
+              const start = pointerStart.current
+              if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) start.moved = true
+              if (start && !start.moved) return
               const previous = drag.current
               if (!previous) return
               const dx = event.clientX - previous.x, dy = event.clientY - previous.y
@@ -263,6 +293,19 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
               setCamera((current) => ({ ...current, angle: current.angle + dx * 0.007, tilt: Math.max(0.18, Math.min(1.45, current.tilt + dy * 0.005)) }))
             }}
             onLostPointerCapture={() => { drag.current = null }}
+            onClick={(event) => {
+              const start = pointerStart.current
+              pointerStart.current = null
+              if (!resilience.open || !start || start.moved || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return
+              const ctx = event.currentTarget.getContext('2d')
+              if (!ctx) return
+              const bounds = event.currentTarget.getBoundingClientRect()
+              ctx.save()
+              ctx.setTransform(1, 0, 0, 1, 0, 0)
+              const hit = [...hits.current].reverse().find((item) => ctx.isPointInPath(item.path, event.clientX - bounds.left, event.clientY - bounds.top))
+              ctx.restore()
+              setSelectedStationId(hit?.affected ? hit.id : null)
+            }}
             onWheel={(event) => setCamera((current) => ({ ...current, zoom: Math.max(0.5, Math.min(4, current.zoom * (event.deltaY < 0 ? 1.12 : 0.89))) }))}
           />
           {!paths.length && <p className="pointer-events-none absolute inset-x-3 top-3 text-center text-sm text-white">Place a conveyor or draw a pedestrian or forklift route to start playback.</p>}
@@ -280,6 +323,7 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
           {threeD && <Button variant="ghost" size="sm" onClick={() => setCamera((current) => ({ ...current, angle: current.angle + Math.PI / 4 }))}>Rotate camera</Button>}
         </footer>
         </>}
+        {!workerMode && <SupplyChainPanel selectedStationId={selectedStationId} />}
       </div>
     </dialog>
   )
