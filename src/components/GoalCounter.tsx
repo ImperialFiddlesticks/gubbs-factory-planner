@@ -8,12 +8,16 @@ import { playSound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 import { usePlanner } from '@/store'
 
-/** Confetti colours: Saab yellow, blue and white. */
-const CONFETTI = ['var(--saab-yellow)', 'var(--saab-blue)', 'var(--feedback-green)', 'var(--saab-yellow-dark)']
+const CONFETTI = ['var(--foundry-blue)', 'var(--foundry-teal)', 'var(--foundry-success)', 'var(--foundry-warning)']
 const PIECES = 14
 
 /** Top-bar goal: placed stations against the wizard's target, plus the warning count. */
-export function GoalCounter() {
+interface SafetyActions {
+  onOpenRiskOverview: () => void
+  onOpenSafetyReports: () => void
+}
+
+export function GoalCounter(actions: SafetyActions) {
   const floorplan = usePlanner((s) => s.floorplan)
   const machines = usePlanner((s) => s.machines)
   const utilities = usePlanner((s) => s.utilities)
@@ -58,12 +62,12 @@ export function GoalCounter() {
         key={burst}
         className={cn(
           'flex items-center gap-2 rounded-full px-3 py-1 text-sm',
-          reached ? 'bg-(--feedback-green) text-white' : 'bg-secondary',
+          reached ? 'bg-(--foundry-success) text-(--foundry-charcoal)' : 'bg-secondary',
           burst > 0 && reached && 'animate-goal-pop',
         )}
       >
         {reached && <CircleCheck className="size-4" aria-hidden />}
-        <span className="font-semibold tabular-nums">
+        <span className="font-mono font-semibold tabular-nums">
           {placed} / {target}
         </span>
         <span className={reached ? 'text-white/90' : 'text-muted-foreground'}>
@@ -72,14 +76,14 @@ export function GoalCounter() {
         {!reached && (
           <span className="h-1.5 w-16 overflow-hidden rounded-full bg-background" aria-hidden>
             <span
-              className="block h-full rounded-full bg-accent transition-[width] duration-300"
+              className="block h-full rounded-full bg-primary transition-[width] duration-300"
               style={{ width: `${Math.min(100, (placed / target) * 100)}%` }}
             />
           </span>
         )}
       </div>
 
-      <WarningsMenu issues={issues} />
+      <WarningsMenu issues={issues} {...actions} />
 
       {burst > 0 && reached && <Confetti key={`c${burst}`} />}
     </div>
@@ -96,7 +100,7 @@ const ISSUE_GROUPS: { category: IssueCategory; title: string }[] = [
  * one selects what it is about and brings it into view on the floor; warnings about the whole
  * floor (no items) are listed but not clickable.
  */
-function WarningsMenu({ issues }: { issues: LayoutIssue[] }) {
+function WarningsMenu({ issues, onOpenRiskOverview, onOpenSafetyReports }: SafetyActions & { issues: LayoutIssue[] }) {
   const focusItems = usePlanner((s) => s.focusItems)
   const [open, setOpen] = useState(false)
   const count = issues.length
@@ -109,8 +113,8 @@ function WarningsMenu({ issues }: { issues: LayoutIssue[] }) {
           aria-label={count === 0 ? 'No warnings' : `${count} ${count === 1 ? 'warning' : 'warnings'}: show the list`}
           title={count === 0 ? 'All checks pass' : 'Show all warnings'}
           className={cn(
-            'flex items-center gap-1 rounded-full px-2 py-1 text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            count > 0 ? 'text-(--amber-text)' : 'text-muted-foreground',
+            'flex items-center gap-1 rounded-full px-2 py-1 font-mono text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            count > 0 ? 'text-(--foundry-warning)' : 'text-muted-foreground',
             open && 'bg-muted',
           )}
         >
@@ -130,6 +134,10 @@ function WarningsMenu({ issues }: { issues: LayoutIssue[] }) {
           >
             {count === 0 ? 'All checks pass' : `${count} flagged`}
           </span>
+        </div>
+        <div className="flex gap-2 border-b px-3 py-2">
+          <button type="button" className="rounded px-2 py-1 text-sm hover:bg-muted" onClick={() => { setOpen(false); onOpenRiskOverview() }}>Risk overview</button>
+          <button type="button" className="rounded px-2 py-1 text-sm hover:bg-muted" onClick={() => { setOpen(false); onOpenSafetyReports() }}>Safety reports</button>
         </div>
         {count === 0 ? (
           <p className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
@@ -177,7 +185,7 @@ function IssueRow({ issue, onGo }: { issue: LayoutIssue; onGo: () => void }) {
       <span
         className={cn(
           'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full',
-          issue.category === 'space' ? 'bg-destructive/12 text-destructive' : 'bg-(--amber-text)/12 text-(--amber-text)',
+          issue.category === 'space' ? 'bg-destructive/12 text-destructive' : 'bg-(--foundry-warning)/12 text-(--foundry-warning)',
         )}
         aria-hidden
       >

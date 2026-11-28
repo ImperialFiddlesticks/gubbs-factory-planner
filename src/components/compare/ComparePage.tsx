@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { CompareOverlay, type OverlayContent, type OverlayPlan } from '@/components/compare/CompareOverlay'
 import { FloorPreview } from '@/components/compare/FloorPreview'
 import { Button } from '@/components/ui/button'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { projectFigures, type ProjectFigures } from '@/lib/compare'
 import { useElementSize } from '@/lib/useElementSize'
 import { cn } from '@/lib/utils'
@@ -100,10 +101,9 @@ export function ComparePage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <header className="relative z-10 border-b bg-card shadow-soft">
-        <div className="flex h-14 items-center gap-3 px-4">
-          <span className="h-6 w-1 bg-accent" aria-hidden />
-          <span className="text-sm font-semibold tracking-widest uppercase">Factory Planner</span>
+      <header className="foundry-header relative z-10 border-b shadow-soft">
+        <div className="flex h-14 items-center gap-3 px-4 pr-16">
+          <FoundryBrand />
           <span className="text-sm text-muted-foreground">Compare projects</span>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={closeCompare}><ArrowLeft /> Back to planner</Button>
         </div>

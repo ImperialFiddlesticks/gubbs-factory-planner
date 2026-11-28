@@ -45,7 +45,7 @@ export function MapToolbar({
           label="Fit to view"
           onClick={onFit}
           size="sm"
-          className="rounded-full bg-accent/20 px-3 text-foreground hover:bg-accent/30"
+          className="rounded-full bg-primary/10 px-3 text-primary hover:bg-primary/15"
         >
           <Maximize />
           <span className="text-xs">Fit</span>
@@ -54,7 +54,7 @@ export function MapToolbar({
         <ToolButton label="Zoom out" onClick={onZoomOut} disabled={zoom <= 0.25}>
           <ZoomOut />
         </ToolButton>
-        <span className="min-w-10 text-center text-[10px] tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+        <span className="min-w-10 text-center font-mono text-[10px] tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
         <ToolButton label="Zoom in" onClick={onZoomIn} disabled={zoom >= 4}>
           <ZoomIn />
         </ToolButton>
@@ -63,7 +63,7 @@ export function MapToolbar({
           label="Select tool"
           aria-pressed={navigationTool === 'select'}
           onClick={() => onNavigationToolChange('select')}
-          className={cn(navigationTool === 'select' && 'bg-accent text-accent-foreground hover:bg-accent/90 hover:text-accent-foreground')}
+          className={cn(navigationTool === 'select' && 'bg-primary text-primary-foreground hover:bg-primary/90')}
         >
           <MousePointer2 />
         </ToolButton>
@@ -71,7 +71,7 @@ export function MapToolbar({
           label="Hand tool"
           aria-pressed={navigationTool === 'hand'}
           onClick={() => onNavigationToolChange('hand')}
-          className={cn(navigationTool === 'hand' && 'bg-accent text-accent-foreground hover:bg-accent/90 hover:text-accent-foreground')}
+          className={cn(navigationTool === 'hand' && 'bg-primary text-primary-foreground hover:bg-primary/90')}
         >
           <Hand />
         </ToolButton>
@@ -79,7 +79,7 @@ export function MapToolbar({
           label={measuring ? 'Exit measuring mode' : 'Measure distance'}
           aria-pressed={measuring}
           onClick={onToggleMeasure}
-          className={cn(measuring && 'bg-accent text-accent-foreground hover:bg-accent/90 hover:text-accent-foreground')}
+          className={cn(measuring && 'bg-primary text-primary-foreground hover:bg-primary/90')}
         >
           <Ruler />
         </ToolButton>
@@ -159,7 +159,7 @@ function LockToggle() {
       label={locked ? 'Structures locked (click to unlock)' : 'Lock structures'}
       aria-pressed={locked}
       onClick={toggle}
-      className={cn(locked && 'bg-accent text-accent-foreground hover:bg-accent/90 hover:text-accent-foreground')}
+      className={cn(locked && 'bg-primary text-primary-foreground hover:bg-primary/90')}
     >
       <Icon />
     </ToolButton>

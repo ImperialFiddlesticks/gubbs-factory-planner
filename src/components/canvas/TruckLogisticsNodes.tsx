@@ -3,10 +3,13 @@ import { Arrow, Circle, Group, Line, Rect, Text } from 'react-konva'
 import { clickItem, dragGroup, GHOST_ID, pressItem, uprightTextRoom, type DragState } from '@/components/canvas/shared'
 import { SCALE } from '@/constants'
 import { usePlanner } from '@/store'
-import { CANVAS, CANVAS_FONT } from '@/theme'
+import { CANVAS, CANVAS_FONT, CANVAS_MONO_FONT } from '@/theme'
 import { UtilityIcon } from '@/components/canvas/UtilityNode'
 import { barrierCollisionSegments } from '@/lib/truckLogistics'
 import type { ForkliftInstance, PedestrianCrossing, PedestrianRoute, Point, SafetyBarrier, TruckParkingSpot, TruckRoute, TruckServiceStation, TruckType } from '@/types'
+
+/** Access roads from outside: asphalt grey so they read as outdoor roads. */
+export const ACCESS_ROAD_COLOUR = '#57534e'
 
 export function TruckLogisticsNodes({
   parkingSpots,
@@ -41,7 +44,7 @@ export function TruckLogisticsNodes({
 }) {
   return (
     <>
-      {truckRoutes.map((route) => <PathNode key={route.id} id={route.id} name="truck-route" label={route.name} points={route.points} color="#e87924" width={route.usableWidthMm} direction={route.direction} fit={fit} selected={selectedIds.includes(route.id)} interactive={interactive} />)}
+      {truckRoutes.map((route) => <PathNode key={route.id} id={route.id} name="truck-route" label={route.name} points={route.points} color={route.access ? ACCESS_ROAD_COLOUR : '#e87924'} width={route.usableWidthMm} direction={route.direction} fit={fit} selected={selectedIds.includes(route.id)} interactive={interactive} />)}
       {forkliftInstances.filter((instance) => instance.id !== GHOST_ID).map((instance) => {
         const type = truckTypes.find((item) => item.id === instance.typeId)
         return type && <ForkliftInstanceNode key={instance.id} instance={instance} type={type} fit={fit} selected={selectedIds.includes(instance.id)} invalid={invalidForkliftIds.has(instance.id)} interactive={interactive} onDrag={onDrag} />
@@ -219,7 +222,7 @@ function ParkingNode({ spot, fit, selected, interactive }: { spot: TruckParkingS
       {width >= depth && <Line points={[(x + width / 3) * SCALE, y * SCALE, (x + width / 3) * SCALE, (y + depth) * SCALE, (x + width * 2 / 3) * SCALE, y * SCALE, (x + width * 2 / 3) * SCALE, (y + depth) * SCALE]} stroke={stroke} strokeWidth={1 / fit} dash={[5 / fit, 5 / fit]} listening={false} />}
       {depth > width && <Line points={[x * SCALE, (y + depth / 3) * SCALE, (x + width) * SCALE, (y + depth / 3) * SCALE, x * SCALE, (y + depth * 2 / 3) * SCALE, (x + width) * SCALE, (y + depth * 2 / 3) * SCALE]} stroke={stroke} strokeWidth={1 / fit} dash={[5 / fit, 5 / fit]} listening={false} />}
       {spot.outline[0] && <Text fontFamily={CANVAS_FONT} text={spot.name} x={spot.outline[0].x * SCALE + 5 / fit} y={spot.outline[0].y * SCALE + 5 / fit} fontSize={11 / fit} fill={selected ? CANVAS.selected : '#854d0e'} listening={false} />}
-      {spot.outline.length >= 3 && <Text fontFamily={CANVAS_FONT}
+      {spot.outline.length >= 3 && <Text fontFamily={CANVAS_MONO_FONT}
         text={`${(width / 1000).toFixed(1)} × ${(depth / 1000).toFixed(1)} m`}
         x={x * SCALE}
         y={y * SCALE}

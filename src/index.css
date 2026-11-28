@@ -45,93 +45,152 @@
     --color-sidebar-ring: var(--sidebar-ring);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
-    --font-sans: 'Nunito', Arial, Helvetica, sans-serif;
-    /* Soft, warm shadows for the friendly look (shadow-soft, shadow-lift). */
-    --shadow-soft: 0 1px 2px rgb(52 50 46 / 0.06), 0 4px 12px rgb(52 50 46 / 0.06);
-    --shadow-lift: 0 2px 4px rgb(52 50 46 / 0.08), 0 10px 24px rgb(52 50 46 / 0.12);
+    --font-sans: 'Inter', Arial, Helvetica, sans-serif;
+    --font-display: 'Space Grotesk', 'Inter', Arial, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+    --shadow-soft: 0 1px 2px rgb(31 41 55 / 0.05), 0 4px 12px rgb(31 41 55 / 0.07);
+    --shadow-lift: 0 2px 4px rgb(31 41 55 / 0.08), 0 10px 24px rgb(31 41 55 / 0.12);
 }
 
-/* Saab brand palette, taken from saab.com (main.min.css).
-   Aktiv Grotesk is Saab's licensed typeface; Arial is their fallback. */
 :root {
-    --saab-charcoal: #34322e;   /* headings, body text */
-    --saab-blue: #004c97;       /* links, blue buttons */
-    --saab-blue-dark: #15427b;  /* blue hover */
-    --saab-yellow: #ffb838;     /* primary CTA */
-    --saab-yellow-dark: #fa9900;/* yellow hover */
-    --saab-red: #da291c;        /* validation errors */
-    --saab-white: #ffffff;
-    --saab-grey-50: #f3f3f2;    /* page background */
-    --saab-grey-100: #ececea;
-    --saab-grey-200: #e4e4e2;
-    --saab-grey-300: #d9d9d6;   /* borders */
-    --saab-grey-400: #bcbbb9;
-    --saab-grey-500: #8f918f;
-    --saab-grey-700: #5f625f;   /* muted text, disabled */
-    /* dark section shades used on saab.com */
-    --saab-charcoal-900: #262523;
-    --saab-charcoal-600: #53504c; /* borders on dark */
-    --saab-charcoal-500: #5a5751; /* input borders on dark */
-    /* Not part of Saab's web palette; feedback colour, mirrors COLORS.green in theme.ts. */
-    --feedback-green: #2f9e57;
-    /* Friendly warm neutrals (design rework). Mirrored as COLORS.warm* in theme.ts. */
-    --warm-50: #fbf9f5;   /* panels */
-    --warm-100: #f5f1ea;  /* page backdrop */
-    --warm-200: #efeae1;  /* muted surfaces, hovers */
-    --warm-300: #e6e0d4;  /* borders */
-    --warm-400: #d6cebf;  /* input borders */
-    --warm-700: #6b665d;  /* muted text */
-    /* Dark amber for warning text; yellow itself is too light to read on warm white. */
-    --amber-text: #9a5800;
-    /* Comments: chat-app blue (open) and mint (resolved). Mirrored as COLORS.chat* in theme.ts. */
-    --chat-blue: #4f86e8;
-    --chat-green: #43a979;
+    --foundry-blue: #2563ff;
+    --foundry-charcoal: #1f2937;
+    --foundry-teal: #17b897;
+    --foundry-warm-beige: #f7f2e8;
+    --foundry-off-white: #fcfcfa;
+    --foundry-light-grey: #e6e5e0;
+    --foundry-steel-grey: #849098;
+    --foundry-success: #22c55e;
+    --foundry-warning: #f59e0b;
+    --foundry-error: #ef4444;
+    --foundry-info: #3b82f6;
+    --foundry-teal-text: #0b806a;
+    --foundry-blue-tint: #eaf0ff;
+    --foundry-warning-tint: #fff4d6;
+    --foundry-sidebar: var(--foundry-light-grey);
+    --foundry-muted-text: #55616a;
+
+    /* Compatibility aliases for existing UI styles. Canvas colours remain in theme.ts. */
+    --saab-charcoal: var(--foundry-charcoal);
+    --saab-blue: var(--foundry-blue);
+    --saab-blue-dark: #1d4ed8;
+    --saab-yellow: var(--foundry-teal);
+    --saab-yellow-dark: #0e8f78;
+    --saab-red: var(--foundry-error);
+    --saab-white: var(--foundry-off-white);
+    --saab-grey-50: var(--foundry-warm-beige);
+    --saab-grey-100: #f1eee7;
+    --saab-grey-200: var(--foundry-light-grey);
+    --saab-grey-300: #d7dad8;
+    --saab-grey-400: #c4cbd0;
+    --saab-grey-500: var(--foundry-steel-grey);
+    --saab-grey-700: var(--foundry-muted-text);
+    --saab-charcoal-900: #111827;
+    --saab-charcoal-600: #475569;
+    --saab-charcoal-500: #64748b;
+
+    --warm-50: var(--foundry-off-white);
+    --warm-100: var(--foundry-warm-beige);
+    --warm-200: #f1eee7;
+    --warm-300: var(--foundry-light-grey);
+    --warm-400: #cfd3d0;
+    --warm-700: var(--foundry-muted-text);
+    --feedback-green: #15803d;
+    --amber-text: #925f00;
+    --chat-blue: var(--foundry-info);
+    --chat-green: var(--foundry-teal-text);
 }
 
-/* shadcn theme tokens mapped onto the Saab palette with warm neutrals (light only). */
 :root {
     --radius: 0.75rem;
     --background: var(--warm-100);
-    --foreground: var(--saab-charcoal);
-    --card: var(--saab-white);
-    --card-foreground: var(--saab-charcoal);
-    --popover: var(--saab-white);
-    --popover-foreground: var(--saab-charcoal);
-    --primary: var(--saab-blue);
-    --primary-foreground: var(--saab-white);
-    --secondary: var(--warm-200);
-    --secondary-foreground: var(--saab-charcoal);
-    --muted: var(--warm-200);
-    --muted-foreground: var(--warm-700);
-    --accent: var(--saab-yellow);
-    --accent-foreground: var(--saab-charcoal);
-    --destructive: var(--saab-red);
-    --warning: var(--saab-yellow-dark);
-    --warning-foreground: var(--saab-charcoal);
-    --border: var(--warm-300);
+    --foreground: var(--foundry-charcoal);
+    --card: var(--foundry-off-white);
+    --card-foreground: var(--foundry-charcoal);
+    --popover: var(--foundry-off-white);
+    --popover-foreground: var(--foundry-charcoal);
+    --primary: var(--foundry-blue);
+    --primary-foreground: var(--foundry-off-white);
+    --secondary: var(--foundry-light-grey);
+    --secondary-foreground: var(--foundry-charcoal);
+    --muted: #eeede8;
+    --muted-foreground: var(--foundry-muted-text);
+    --accent: var(--foundry-blue-tint);
+    --accent-foreground: var(--foundry-blue);
+    --destructive: var(--foundry-error);
+    --warning: var(--foundry-warning);
+    --warning-foreground: var(--foundry-charcoal);
+    --border: #e0e2e0;
     --input: var(--warm-400);
-    --ring: var(--saab-blue);
-    --chart-1: var(--saab-blue);
-    --chart-2: var(--saab-yellow);
-    --chart-3: var(--saab-blue-dark);
-    --chart-4: var(--saab-yellow-dark);
-    --chart-5: var(--saab-grey-500);
-    --sidebar: var(--warm-50);
-    --sidebar-foreground: var(--saab-charcoal);
-    --sidebar-primary: var(--saab-blue);
-    --sidebar-primary-foreground: var(--saab-white);
-    --sidebar-accent: var(--warm-200);
-    --sidebar-accent-foreground: var(--saab-charcoal);
-    --sidebar-border: var(--warm-300);
-    --sidebar-ring: var(--saab-blue);
+    --ring: var(--foundry-blue);
+    --chart-1: var(--foundry-blue);
+    --chart-2: var(--foundry-teal);
+    --chart-3: var(--foundry-info);
+    --chart-4: var(--foundry-warning);
+    --chart-5: var(--foundry-steel-grey);
+    --sidebar: var(--foundry-sidebar);
+    --sidebar-foreground: var(--foundry-charcoal);
+    --sidebar-primary: var(--foundry-blue);
+    --sidebar-primary-foreground: var(--foundry-off-white);
+    --sidebar-accent: var(--foundry-blue-tint);
+    --sidebar-accent-foreground: var(--foundry-blue);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--foundry-blue);
 }
 
-/* App chrome (top bar, side panels, floating toolbars): warm off-white panels.
-   Re-points the background token so components inside pick up the panel colour. */
 .theme-chrome {
-    --background: var(--warm-50);
+    --background: var(--foundry-warm-beige);
     background-color: var(--background);
     color: var(--foreground);
+}
+
+.foundry-header {
+    --background: var(--foundry-charcoal);
+    --foreground: var(--foundry-off-white);
+    --card: #273446;
+    --card-foreground: var(--foundry-off-white);
+    --secondary: #374151;
+    --secondary-foreground: var(--foundry-off-white);
+    --muted: rgb(255 255 255 / 0.1);
+    --muted-foreground: #d1d5db;
+    --border: rgb(255 255 255 / 0.14);
+    --input: rgb(255 255 255 / 0.22);
+    --accent: rgb(37 99 255 / 0.22);
+    --accent-foreground: var(--foundry-off-white);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-color: var(--border);
+    background-color: var(--foundry-charcoal);
+    color: var(--foundry-off-white);
+}
+
+.foundry-header::before,
+.foundry-header::after {
+    position: absolute;
+    inset-block: 0;
+    z-index: 0;
+    content: "";
+    pointer-events: none;
+}
+
+.foundry-header::before {
+    right: 0;
+    width: 3.25rem;
+    background: var(--foundry-blue);
+    clip-path: polygon(42% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.foundry-header::after {
+    right: 1.65rem;
+    width: 2rem;
+    background: var(--foundry-teal);
+    clip-path: polygon(55% 0, 100% 0, 45% 100%, 0 100%);
+}
+
+.foundry-header > * {
+    position: relative;
+    z-index: 1;
 }
 
 .planner-shell {
@@ -180,12 +239,30 @@
 }
 
 .properties-sidebar {
-  background-color: var(--warm-50);
+  --background: var(--foundry-sidebar);
+  background-color: var(--foundry-sidebar);
+}
+
+.planner-catalog {
+  --background: var(--foundry-sidebar);
+  background-color: var(--foundry-sidebar);
 }
 
 .properties-highlight {
-  background-color: var(--saab-white);
+  background-color: var(--foundry-off-white);
   box-shadow: var(--shadow-soft);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea,
+select {
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+input[type="number"] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1439px) {
@@ -253,6 +330,7 @@
     gap: 0.75rem;
     overflow-x: auto;
     padding-inline: 0.75rem;
+    padding-right: 4rem;
     scrollbar-width: none;
   }
 
@@ -272,6 +350,13 @@
   body {
     @apply bg-background text-foreground font-sans;
   }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
 }
 
 /* Goal celebration (GoalCounter): a quick pop of the counter and a confetti burst. */
@@ -280,9 +365,9 @@
     --animate-confetti: confetti 900ms ease-out forwards;
 
     @keyframes goal-pop {
-        0% { transform: scale(1); box-shadow: 0 0 0 0 rgb(255 184 56 / 0.7); }
+        0% { transform: scale(1); box-shadow: 0 0 0 0 rgb(37 99 255 / 0.28); }
         35% { transform: scale(1.12); }
-        100% { transform: scale(1); box-shadow: 0 0 0 12px rgb(255 184 56 / 0); }
+        100% { transform: scale(1); box-shadow: 0 0 0 12px rgb(37 99 255 / 0); }
     }
 
     @keyframes confetti {
