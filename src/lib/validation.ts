@@ -19,9 +19,10 @@ import {
   type Rect,
 } from '@/lib/geometry'
 import { conveyorMachineLinks, conveyorRuns, type ConveyorRun } from '@/lib/conveyors'
+import { loadingBayContainsRect } from '@/lib/loadingBays'
 import { machineName } from '@/lib/machineLabels'
 import { walkingRoutes, type WalkingRoute } from '@/lib/walking'
-import type { Floorplan, MachineInstance, MachineType, Pillar, Point, TruckServiceStation, TruckType, Utility, Wall, Zone } from '@/types'
+import type { Floorplan, LoadingBay, MachineInstance, MachineType, Pillar, Point, TruckServiceStation, TruckType, Utility, Wall, Zone } from '@/types'
 
 /**
  * - space:   machines clash with each other or the walls (red outline on the canvas)
@@ -265,6 +266,7 @@ export function findLayoutIssues(
   structures: Structures,
   serviceStations: TruckServiceStation[] = [],
   truckTypes: TruckType[] = [],
+  loadingBays: LoadingBay[] = [],
 ): LayoutIssue[] {
   const resolved = resolve(machines)
   const { runs, runOf } = conveyorRuns(machines)
@@ -273,7 +275,7 @@ export function findLayoutIssues(
     ...structures.walls.map((w) => ({ id: w.id, noun: 'wall' as const, box: wallBox(w) })),
   ]
   return [
-    ...spaceIssues(resolved, floorplan, runOf, conveyorMachineLinks(machines)),
+    ...spaceIssues(resolved, floorplan, runOf, conveyorMachineLinks(machines), loadingBays),
     ...structureIssues(resolved, boxes, floorplan),
     ...zoneIssues(resolved, structures.zones ?? []),
     ...utilityIssues(resolved, machines, utilities, structures.walls, floorplan, runs, runOf, serviceStations, truckTypes),
@@ -351,13 +353,15 @@ function spaceIssues(
   floorplan: Floorplan,
   runOf: Map<string, ConveyorRun>,
   linked: (a: string, b: string) => boolean,
+  loadingBays: LoadingBay[],
 ): LayoutIssue[] {
   const issues: LayoutIssue[] = []
   for (const r of resolved) {
     const id = r.machine.id
-    if (!rectInsideFloor(r.shape, floorplan)) {
+    const inLoadingBay = loadingBays.some((bay) => loadingBayContainsRect(bay, r.shape))
+    if (!rectInsideFloor(r.shape, floorplan) && !inLoadingBay) {
       issues.push({ key: `out:${id}`, category: 'space', ids: [id], message: `${r.name} is outside the floor.` })
-    } else if (!rectInsideFloor(r.clearance, floorplan)) {
+    } else if (!inLoadingBay && !rectInsideFloor(r.clearance, floorplan)) {
       issues.push({ key: `edge:${id}`, category: 'space', ids: [id], message: `${r.name} needs more space from the wall.` })
     }
   }

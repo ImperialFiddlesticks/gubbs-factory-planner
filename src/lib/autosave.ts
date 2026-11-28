@@ -13,6 +13,7 @@ import {
   ZoneSchema,
   LoadingDockSchema,
   LoadingBaySchema,
+  LoadingBayDoorSchema,
   TruckTypeSchema,
   ForkliftInstanceSchema,
   TruckParkingSpotSchema,
@@ -34,7 +35,7 @@ const SAVE_KEY = 'gubbs-factory-planner'
 
 type Saved = Pick<
   PlannerState,
-  'floorplan' | 'machines' | 'utilities' | 'pillars' | 'walls' | 'zones' | 'loadingDocks' | 'loadingBays' | 'truckTypes' | 'forkliftInstances' | 'truckParkingSpots' | 'truckServiceStations' | 'truckRoutes' | 'pedestrianRoutes' | 'pedestrianCrossings' | 'safetyBarriers' | 'comments' | 'setup' | 'projects' | 'layers' | 'conveyorLength'
+  'floorplan' | 'machines' | 'utilities' | 'pillars' | 'walls' | 'zones' | 'loadingDocks' | 'loadingBays' | 'loadingBayDoors' | 'truckTypes' | 'forkliftInstances' | 'truckParkingSpots' | 'truckServiceStations' | 'truckRoutes' | 'pedestrianRoutes' | 'pedestrianCrossings' | 'safetyBarriers' | 'comments' | 'setup' | 'projects' | 'layers' | 'conveyorLength'
 >
 
 /** A saved (not open) project. */
@@ -47,6 +48,7 @@ export const ProjectSchema = z.object({
   zones: z.array(ZoneSchema).default([]),
   loadingDocks: z.array(LoadingDockSchema).default([]),
   loadingBays: z.array(LoadingBaySchema).default([]),
+  loadingBayDoors: z.array(LoadingBayDoorSchema).default([]),
   truckTypes: z.array(TruckTypeSchema).default([]),
   forkliftInstances: z.array(ForkliftInstanceSchema).default([]),
   truckParkingSpots: z.array(TruckParkingSpotSchema).default([]),
@@ -72,6 +74,7 @@ const SavedSchema = z.object({
   zones: z.array(ZoneSchema).optional(),
   loadingDocks: z.array(LoadingDockSchema).optional(),
   loadingBays: z.array(LoadingBaySchema).optional(),
+  loadingBayDoors: z.array(LoadingBayDoorSchema).optional(),
   truckTypes: z.array(TruckTypeSchema).optional(),
   forkliftInstances: z.array(ForkliftInstanceSchema).optional(),
   truckParkingSpots: z.array(TruckParkingSpotSchema).optional(),
@@ -91,7 +94,8 @@ const SavedSchema = z.object({
 
 export const autosave: PersistOptions<PlannerState, Saved> = {
   name: SAVE_KEY,
-  version: 1,
+  version: 2,
+  migrate: (persisted) => persisted as Saved,
   partialize: (s) => ({
     floorplan: s.floorplan,
     machines: s.machines,
@@ -101,6 +105,7 @@ export const autosave: PersistOptions<PlannerState, Saved> = {
     zones: s.zones,
     loadingDocks: s.loadingDocks,
     loadingBays: s.loadingBays,
+    loadingBayDoors: s.loadingBayDoors,
     truckTypes: s.truckTypes,
     forkliftInstances: s.forkliftInstances,
     truckParkingSpots: s.truckParkingSpots,
@@ -134,6 +139,7 @@ export const autosave: PersistOptions<PlannerState, Saved> = {
         depthMm: dock.depthMm ?? 1000,
       })),
       loadingBays: saved.loadingBays ?? [],
+      loadingBayDoors: saved.loadingBayDoors ?? [],
       truckTypes: saved.truckTypes ?? [],
       forkliftInstances: saved.forkliftInstances ?? [],
       truckParkingSpots: saved.truckParkingSpots ?? [],

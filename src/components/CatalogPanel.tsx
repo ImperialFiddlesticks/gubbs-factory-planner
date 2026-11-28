@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleHelp,
   Cog,
+  DoorOpen,
   Droplet,
   Factory,
   Flame,
@@ -207,8 +208,9 @@ export function CatalogPanel({
   const showWall = matches('wall', 'structure')
   const showLoadingDock = matches('loading dock', 'dock', 'structure')
   const showLoadingBay = matches('loading bay', 'bay', 'staging area', 'structure')
+  const showWarehouseDoor = matches('warehouse door', 'loading-bay door', 'access door', 'structure')
   const visibleZones = ZONE_KIND_LIST.filter((info) => matches(info.name, 'zone', 'area', info.description))
-  const showStructures = showPillar || showWall || showLoadingDock || showLoadingBay
+  const showStructures = showPillar || showWall || showLoadingDock || showLoadingBay || showWarehouseDoor
   const showFloorPlanning = visibleZones.length > 0 || matches('forklift route', 'truck route', 'pedestrian route', 'crossing', 'barrier', 'access road', 'road')
   const showLogistics = matches('forklift', 'truck', 'parking', 'charging', 'battery', 'pedestrian', 'crossing', 'barrier', 'route', 'road', 'access')
   // Sections shown, in order; separators go between them while searching.
@@ -362,6 +364,7 @@ export function CatalogPanel({
               {showWall && <WallItem />}
               {showLoadingDock && <LoadingDockItem />}
               {showLoadingBay && <LoadingBayItem />}
+              {showWarehouseDoor && <WarehouseDoorItem />}
             </div>
           </>
         )}
@@ -883,6 +886,30 @@ function LoadingBayItem() {
         {active && <Badge className="mt-1">Drawing bay</Badge>}
       </button>
     </div>
+    </CatalogOption>
+  )
+}
+
+function WarehouseDoorItem() {
+  const bays = usePlanner((s) => s.loadingBays)
+  const placing = usePlanner((s) => s.placing)
+  const startPlacing = usePlanner((s) => s.startPlacingLoadingBayDoor)
+  const active = placing?.kind === 'loadingBayDoor'
+
+  return (
+    <CatalogOption label="Warehouse door" explanation="Adds a manually placed, adjustable opening in the hall wall for moving goods between the factory and a loading bay." position="top-right">
+      <div className={cn(cardClass, 'space-y-2 pr-9', active && activeClass)}>
+        <div className="flex items-center gap-2">
+          <DoorOpen className="size-5 shrink-0 text-blue-600" aria-hidden />
+          <span className="text-sm font-medium">Warehouse door</span>
+        </div>
+        {bays.length ? (
+          <button type="button" aria-pressed={active} onClick={startPlacing} className={cn(cardClass, 'py-2')}>
+            <span className="block text-xs text-muted-foreground">Click the hall wall. The nearest loading bay will connect automatically.</span>
+            {active && <Badge className="mt-1">Placing door</Badge>}
+          </button>
+        ) : <p className="text-xs text-muted-foreground">Create a loading bay first.</p>}
+      </div>
     </CatalogOption>
   )
 }

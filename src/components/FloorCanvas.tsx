@@ -12,7 +12,9 @@ import { GHOST_ID, type DragState } from '@/components/canvas/shared'
 import { PillarBody, PillarNode } from '@/components/canvas/PillarNode'
 import { WallBody, WallNode } from '@/components/canvas/WallNode'
 import { LoadingDockGlyph, LoadingDockNode } from '@/components/canvas/LoadingDockNode'
+import { LoadingDockApproachMarkings } from '@/components/canvas/LoadingDockApproachMarkings'
 import { LoadingBayNode } from '@/components/canvas/LoadingBayNode'
+import { LoadingBayDoorNode } from '@/components/canvas/LoadingBayDoorNode'
 import { ForkliftGlyphWithLabel, TruckLogisticsNodes } from '@/components/canvas/TruckLogisticsNodes'
 import { ZoneNode, ZoneShape } from '@/components/canvas/ZoneNode'
 import { CoverageCircle, UtilityGlyph, UtilityNode } from '@/components/canvas/UtilityNode'
@@ -29,10 +31,11 @@ import { conveyorRuns, snapConveyor, snapMachineToConveyor } from '@/lib/conveyo
 import { keepOnFloor } from '@/lib/placement'
 import { floorCorners } from '@/lib/floorShapes'
 import { DEFAULT_LOADING_DOCK_DEPTH_MM, DEFAULT_LOADING_DOCK_HEIGHT_MM, DEFAULT_LOADING_DOCK_WIDTH_MM, loadingDockBounds, loadingDockIssue, loadingDockPointAt, nearestLoadingDockPosition } from '@/lib/loadingDocks'
-import { LOADING_BAY_DRAW_MARGIN_MM, MIN_LOADING_BAY_SIZE_MM, loadingBayBounds, loadingBayCentroid, loadingBayIssue, loadingBayWorldBounds } from '@/lib/loadingBays'
+import { LOADING_BAY_DRAW_MARGIN_MM, MIN_LOADING_BAY_SIZE_MM, loadingBayBounds, loadingBayCentroid, loadingBayContainsRect, loadingBayIssue, loadingBayWorldBounds, nearestLoadingBayForDoor } from '@/lib/loadingBays'
 import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, crossingPlacementAt, findTruckLogisticsIssues, forkliftFootprint, isValidLogisticsPolygon } from '@/lib/truckLogistics'
 import {
   bodyBox,
+  bodyRect,
   boxesOverlap,
   pillarBox,
   snapToWall,
@@ -50,7 +53,7 @@ import { SupplyChainOverlay } from '@/components/canvas/SupplyChainOverlay'
 import { playSound } from '@/lib/sound'
 import { usePlanner, type Placing, type PlannerState } from '@/store'
 import { CANVAS, CANVAS_MONO_FONT } from '@/theme'
-import type { Floorplan, ForkliftInstance, LoadingBay, LoadingDock, MachineInstance, Pillar, Point, TruckType, Utility, Wall, Zone, ZoneKind } from '@/types'
+import type { Floorplan, ForkliftInstance, LoadingBay, LoadingBayDoor, LoadingDock, MachineInstance, Pillar, Point, TruckType, Utility, Wall, Zone, ZoneKind } from '@/types'
 
 interface FloorCanvasProps {
   floorplan: Floorplan | null
@@ -83,6 +86,7 @@ function placingName(p: Placing) {
   if (p.kind === 'zone') return ZONE_KINDS[p.zoneKind].name
   if (p.kind === 'loadingDock') return 'Loading dock'
   if (p.kind === 'loadingBay') return 'Loading bay'
+  if (p.kind === 'loadingBayDoor') return 'Warehouse door'
   if (p.kind === 'logistics-path') return p.logisticsKind === 'truck-route' ? 'forklift route' : p.logisticsKind === 'access-road' ? 'access road' : p.logisticsKind === 'pedestrian-route' ? 'pedestrian route' : 'safety barrier'
   if (p.kind === 'logistics-rectangle') return 'forklift parking spot'
   if (p.kind === 'barrier-clearance') return 'protected keep-clear area'
@@ -125,6 +129,12 @@ function PlacingHint({ error }: { error: string | null }) {
         Placing a <span className="font-semibold">Loading dock</span> · Click the outer boundary · Red preview means it overlaps another dock · Esc to cancel
       </div>
     )
+  }
+  if (placing.kind === 'loadingBayDoor') {
+    return <div className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md px-3 py-1.5 text-xs shadow ${error ? 'bg-destructive text-destructive-foreground' : 'bg-foreground/90 text-background'}`}>
+      Click the hall wall to place a <span className="font-semibold">Warehouse door</span>. The nearest loading bay will connect automatically · Esc to cancel
+      {error && <span className="ml-2">{error}</span>}
+    </div>
   }
   if (placing.kind === 'loadingBay') {
     return (
@@ -170,6 +180,7 @@ type Active =
   | { kind: 'wall'; item: Wall }
   | { kind: 'loadingDock'; item: LoadingDock & Point }
   | { kind: 'loadingBay'; item: LoadingBay & Point }
+  | { kind: 'loadingBayDoor'; item: LoadingBayDoor }
 
 function FloorStage({
   floorplan,
@@ -181,6 +192,7 @@ function FloorStage({
   onPlacementError: (message: string) => void
 }) {
   const loadingBays = usePlanner((s) => s.loadingBays)
+  const loadingBayDoors = usePlanner((s) => s.loadingBayDoors)
   const truckTypes = usePlanner((s) => s.truckTypes)
   const forkliftInstances = usePlanner((s) => s.forkliftInstances)
   const truckParkingSpots = usePlanner((s) => s.truckParkingSpots)
@@ -277,6 +289,7 @@ function FloorStage({
   const addZone = usePlanner((s) => s.addZone)
   const addLoadingDock = usePlanner((s) => s.addLoadingDock)
   const addLoadingBay = usePlanner((s) => s.addLoadingBay)
+  const addLoadingBayDoor = usePlanner((s) => s.addLoadingBayDoor)
   const setLoadingBayStart = usePlanner((s) => s.setLoadingBayStart)
   const setLoadingBayPoints = usePlanner((s) => s.setLoadingBayPoints)
   const setLogisticsPoints = usePlanner((s) => s.setLogisticsPoints)
@@ -386,7 +399,7 @@ function FloorStage({
     placing.drawMode === 'rectangle' ? !loadingBayDragActive : placing.outline.length === 0
   ) ? null : pointer
   const rawActive = activeItem(placing, activePointer, drag, machines, forkliftInstances, availableTruckTypes, utilities, pillars, walls, loadingDocks, loadingBays, floorplan)
-  const active = keepGhostOnFloor(rawActive, floorplan)
+  const active = keepGhostOnFloor(rawActive, floorplan, loadingBays)
 
   // Juice: a click the moment the machine being placed snaps onto a conveyor or belt end
   // (the snapped ghost sits away from the cursor, or is turned to face the belt).
@@ -430,6 +443,9 @@ function FloorStage({
   const liveLoadingBays = active?.kind === 'loadingBay'
     ? withItem(shownLoadingBays, active.item)
     : shownLoadingBays
+  const liveLoadingBayDoors = active?.kind === 'loadingBayDoor'
+    ? withItem(loadingBayDoors, active.item)
+    : loadingBayDoors
   const shownWalls = delta
     ? walls.map((w) => (moving.has(w.id) ? { ...w, start: shiftPoint(w.start), end: shiftPoint(w.end) } : w))
     : walls
@@ -448,7 +464,7 @@ function FloorStage({
     pillars: livePillars,
     walls: liveWalls,
     zones: layers.zones ? liveZones : zones,
-  }, truckServiceStations, availableTruckTypes)
+  }, truckServiceStations, availableTruckTypes, liveLoadingBays)
   const spaceBad = idsWithIssues(issues, 'space')
   const utilityBad = idsWithIssues(issues, 'utility')
   const needs = needsByMachine(issues)
@@ -456,9 +472,10 @@ function FloorStage({
   const logisticsIssues = findTruckLogisticsIssues({
     truckTypes: availableTruckTypes, utilities: liveUtilities, parkingSpots: truckParkingSpots, serviceStations: truckServiceStations,
     truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines: liveMachines,
-    forkliftInstances: liveForkliftInstances, pillars: livePillars, walls: liveWalls, loadingBays: liveLoadingBays, loadingDocks: liveLoadingDocks, floorplan,
+    forkliftInstances: liveForkliftInstances, pillars: livePillars, walls: liveWalls, loadingBays: liveLoadingBays, loadingDocks: liveLoadingDocks, loadingBayDoors, floorplan,
   })
-  const invalidForkliftIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('forklift-') || item.key.startsWith('route-instance-fit:')).flatMap((item) => item.ids))
+  const invalidForkliftIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('forklift-') || item.key.startsWith('route-instance-fit:') || item.key.startsWith('dock-approach-forklift:')).flatMap((item) => item.ids))
+  const dockApproachBlockedIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('dock-approach:')).flatMap((item) => item.ids))
   const barrierMachineIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('barrier-machine:')).flatMap((item) => item.ids))
   const stationIds = new Set(truckServiceStations.map((station) => station.id))
   const connectedStationUtilities = new Set((['power', 'water'] as const).flatMap((kind) =>
@@ -553,6 +570,22 @@ function FloorStage({
         cancelPlacing()
         return
       }
+      if (at && placing.kind === 'loadingBayDoor') {
+        const position = active?.kind === 'loadingBayDoor'
+          ? { offsetMm: active.item.boundaryOffsetMm }
+          : nearestLoadingDockPosition(at.x, at.y, floorplan)
+        if (!position) {
+          onPlacementError('Could not find a hall wall for this warehouse door.')
+          return
+        }
+        if (addLoadingBayDoor(position.offsetMm)) {
+          playSound('place')
+          cancelPlacing()
+        } else {
+          onPlacementError('That wall position overlaps another opening. Click a clear section of wall.')
+        }
+        return
+      }
       if (at && placing.kind === 'forklift') {
         if (invalidForkliftIds.has(GHOST_ID)) return
         addForkliftInstance(placing.typeId, active?.kind === 'forklift' ? active.item : at, placing.rotation)
@@ -561,9 +594,14 @@ function FloorStage({
       }
       if (at && placing.kind === 'machine') {
         // Where the ghost is drawn, which includes conveyor snapping and staying on the floor.
-        const ghost = active?.kind === 'machine' ? active.item : at
+        const ghost: MachineInstance = active?.kind === 'machine' ? active.item : {
+          id: GHOST_ID, typeId: placing.typeId, x: at.x, y: at.y, rotation: placing.rotation, length: placing.length,
+        }
+        if (dockApproachBlockedIds.has(ghost.id)) return
         // In the cut-out corner of a shaped floor it can't go: wait for a click where it fits.
-        if (active?.kind === 'machine' && !keepOnFloor([active.item], { x: 0, y: 0 }, floorplan)) return
+        const machineType = machineTypeFor(ghost)
+        const fitsLoadingBay = machineType && liveLoadingBays.some((bay) => loadingBayContainsRect(bay, bodyRect(machineType, ghost)))
+        if (active?.kind === 'machine' && !keepOnFloor([active.item], { x: 0, y: 0 }, floorplan) && !fitsLoadingBay) return
         // The ghost's rotation: a machine snapped onto a belt end is turned to face it.
         const rotation = active?.kind === 'machine' ? active.item.rotation : placing.rotation
         // Juice: the new machine lands with a thunk and a dust puff (see Machine).
@@ -613,6 +651,7 @@ function FloorStage({
         }
         if (addLogisticsPoint(placing.logisticsKind, at)) cancelPlacing()
         else if (placing.logisticsKind === 'crossing') onPlacementError('No crossing created. Check the route and pedestrian-route geometry, then try again.')
+        else onPlacementError('A truck service station cannot block the clear approach in front of a loading dock.')
         return
       } else if (at && placing.kind === 'pillar') {
         playSound('place')
@@ -623,7 +662,7 @@ function FloorStage({
     }
     // Pressing empty floor starts a selection box (a plain click clears the selection on release).
     const t = e.target
-    if (['.machine', '.forklift-instance', '.utility', '.pillar', '.wall', '.zone', '.loading-dock', '.loading-bay', '.truck-route', '.pedestrian-route', '.safety-barrier', '.truck-parking', '.truck-service-station', '.pedestrian-crossing'].some((n) => t.findAncestor(n, true))) return
+    if (['.machine', '.forklift-instance', '.utility', '.pillar', '.wall', '.zone', '.loading-dock', '.loading-bay', '.loading-bay-door', '.truck-route', '.pedestrian-route', '.safety-barrier', '.truck-parking', '.truck-service-station', '.pedestrian-crossing'].some((n) => t.findAncestor(n, true))) return
     if ('button' in e.evt && e.evt.button !== 0) return
     const at = pointerMm()
     if (at) setBox({ start: at, end: at, add: e.evt.shiftKey })
@@ -689,7 +728,10 @@ function FloorStage({
     if (placing?.kind !== 'logistics-rectangle' || !placing.start) return
     const at = pointerMm()
     if (at && addLogisticsRectangle(placing.start, at)) cancelPlacing()
-    else setLogisticsRectangleStart(null)
+    else {
+      setLogisticsRectangleStart(null)
+      if (at) onPlacementError('A forklift parking area cannot block the clear approach in front of a loading dock.')
+    }
   }
 
   /** Release: select everything the box touches (added to the selection with Shift). */
@@ -729,6 +771,11 @@ function FloorStage({
         const bounds = loadingBayBounds(bay)
         return bounds && hit({ ...bounds, depth: bounds.depth }) ? [bay.id] : []
       })),
+      ...(lockStructures ? [] : loadingBayDoors.filter((door) => {
+        const bay = loadingBays.find((item) => item.id === door.loadingBayId)
+        const bounds = bay && loadingBayBounds(bay)
+        return Boolean(bounds && hit({ ...bounds, depth: bounds.depth }))
+      }).map((door) => door.id)),
       ...truckParkingSpots.flatMap((spot) => { const bounds = pointsBounds(spot.outline); return bounds && hit(bounds) ? [spot.id] : [] }),
       ...truckRoutes.flatMap((route) => { const bounds = pointsBounds(route.points); return bounds && hit(bounds) ? [route.id] : [] }),
       ...pedestrianRoutes.flatMap((route) => { const bounds = pointsBounds(route.points); return bounds && hit(bounds) ? [route.id] : [] }),
@@ -748,7 +795,7 @@ function FloorStage({
   }
 
   function outlineFor(id: string): Outline {
-    const invalid = spaceBad.has(id) || barrierMachineIds.has(id)
+    const invalid = spaceBad.has(id) || barrierMachineIds.has(id) || dockApproachBlockedIds.has(id)
     if (id === active?.item.id) return invalid ? 'invalid' : 'valid'
     if (selected.has(id)) return invalid ? 'invalid' : 'selected'
     return invalid ? 'invalid' : 'none'
@@ -840,6 +887,7 @@ function FloorStage({
           lineJoin="round"
           listening={false}
         />
+        <LoadingDockApproachMarkings floorplan={floorplan} docks={liveLoadingDocks} />
         {liveLoadingBays.map((bay) => (
           <LoadingBayNode
             key={bay.id}
@@ -863,6 +911,16 @@ function FloorStage({
             invalid={Boolean(loadingDockIssue(dock, floorplan, liveLoadingDocks))}
             interactive={!placing && !measuring && !lockStructures && !panningEnabled && !commentDraft}
             onDrag={setDrag}
+          />
+        ))}
+        {liveLoadingBayDoors.map((door) => (
+          <LoadingBayDoorNode
+            key={door.id}
+            door={door}
+            floorplan={floorplan}
+            selected={selected.has(door.id)}
+            interactive={door.id !== GHOST_ID && !placing && !measuring && !lockStructures && !panningEnabled && !commentDraft}
+            fit={fit}
           />
         ))}
         <TruckLogisticsNodes
@@ -1085,7 +1143,7 @@ function FloorStage({
           </Group>
         )}
 
-        {active && active.kind !== 'wall' && active.kind !== 'loadingBay' && active.item.id === GHOST_ID && (
+        {active && active.kind !== 'wall' && active.kind !== 'loadingBay' && active.kind !== 'loadingBayDoor' && active.item.id === GHOST_ID && (
           <Group
             x={active.item.x * SCALE}
             y={active.item.y * SCALE}
@@ -1172,8 +1230,10 @@ function FloorStage({
  * On a shaped floor, where it can't fit (the cut-out corner) it stays under the cursor, drawn as
  * a clash, and a click there doesn't place it.
  */
-function keepGhostOnFloor(active: Active | null, floorplan: Floorplan): Active | null {
+function keepGhostOnFloor(active: Active | null, floorplan: Floorplan, loadingBays: LoadingBay[]): Active | null {
   if (active?.kind !== 'machine' || active.item.id !== GHOST_ID) return active
+  const type = machineTypeFor(active.item)
+  if (type && loadingBays.some((bay) => loadingBayContainsRect(bay, bodyRect(type, active.item)))) return active
   const kept = keepOnFloor([active.item], { x: 0, y: 0 }, floorplan)
   if (!kept || (kept.x === 0 && kept.y === 0)) return active
   return { kind: 'machine', item: { ...active.item, x: active.item.x + kept.x, y: active.item.y + kept.y } }
@@ -1316,7 +1376,9 @@ function useSelectionKeys(onPlacementError: (message: string) => void) {
       }
       if (s.placing?.kind === 'logistics-path' && e.key === 'Enter') {
         e.preventDefault()
-        s.addLogisticsPath(s.placing.logisticsKind, s.placing.points)
+        if (!s.addLogisticsPath(s.placing.logisticsKind, s.placing.points) && s.placing.logisticsKind === 'barrier') {
+          onPlacementError('A safety barrier cannot block the clear approach in front of a loading dock.')
+        }
         return
       }
       if (s.placing?.kind === 'barrier-clearance' && e.key === 'Enter') {
@@ -1435,6 +1497,22 @@ function activeItem(
         : placing.outline.length ? [...placing.outline, pointer] : []
       if (!outline.length) return null
       return { kind: 'loadingBay', item: { id: GHOST_ID, name: 'Loading bay', ...(placing.loadingDockId && { loadingDockId: placing.loadingDockId }), outline, ...loadingBayCentroid({ outline }) } }
+    }
+    if (placing.kind === 'loadingBayDoor') {
+      const position = nearestLoadingDockPosition(pointer.x, pointer.y, floorplan)
+      const bay = position && nearestLoadingBayForDoor(loadingBays, position.offsetMm, floorplan)
+      if (!bay || !position) return null
+      return {
+        kind: 'loadingBayDoor',
+        item: {
+          id: GHOST_ID,
+          name: `${bay.name} warehouse door`,
+          loadingBayId: bay.id,
+          widthMm: 2200,
+          heightMm: 2500,
+          boundaryOffsetMm: position.offsetMm,
+        },
+      }
     }
     if (placing.kind === 'loadingDock') {
       const position = nearestLoadingDockPosition(pointer.x, pointer.y, floorplan)

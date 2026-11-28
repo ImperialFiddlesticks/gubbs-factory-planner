@@ -1,10 +1,11 @@
 import { bodyBox, bodyRect, boxToRect, pillarBox, rectCorners, rectInsideFloor, rectsOverlap, wallBox, type Box, type Rect } from '@/lib/geometry'
-import { loadingDockSpans } from '@/lib/loadingDocks'
+import { loadingDockApproachAreas, loadingDockSpans } from '@/lib/loadingDocks'
 import { machineTypeFor } from '@/data/catalog'
 import type {
   Floorplan,
   ForkliftInstance,
   LoadingBay,
+  LoadingBayDoor,
   LoadingDock,
   MachineInstance,
   PedestrianCrossing,
@@ -41,11 +42,13 @@ interface TruckLogisticsLayout {
   walls: Wall[]
   loadingBays: LoadingBay[]
   loadingDocks?: LoadingDock[]
+  loadingBayDoors?: LoadingBayDoor[]
   floorplan?: Floorplan | null
 }
 
 const EPSILON = 1e-6
 const CROSSING_MARK_TOLERANCE_MM = 250
+const BAY_DOOR_CONNECTION_TOLERANCE_MM = 2_000
 export const DEFAULT_FORKLIFT_ROUTE_WIDTH_MM = 2500
 export const DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM = 1200
 export const DEFAULT_BARRIER_THICKNESS_MM = 100
@@ -271,6 +274,29 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
   const truckRouteById = new Map(layout.truckRoutes.map((route) => [route.id, route]))
   const pedestrianRouteById = new Map(layout.pedestrianRoutes.map((route) => [route.id, route]))
 
+  for (const door of layout.loadingBayDoors ?? []) {
+    const bay = layout.loadingBays.find((item) => item.id === door.loadingBayId)
+    if (!bay) {
+      issues.push(issue(`bay-door-bay:${door.id}`, `${door.name} refers to a missing loading bay.`, [door.id]))
+      continue
+    }
+    const floor = layout.floorplan ?? { width: 0, depth: 0 }
+    const spans = loadingDockSpans(door, floor)
+    if (!Number.isFinite(door.widthMm) || door.widthMm <= 0 || !Number.isFinite(door.heightMm) || door.heightMm <= 0 || !spans.length) {
+      issues.push(issue(`bay-door-opening:${door.id}`, `${door.name} needs positive dimensions and must lie on the factory boundary.`, [door.id, bay.id]))
+      continue
+    }
+    const touchesBay = bay.outline.length >= 3 && spans.some((span) => segmentPolygonDistance({ a: span.start, b: span.end }, bay.outline) <= BAY_DOOR_CONNECTION_TOLERANCE_MM)
+    if (!touchesBay) issues.push(issue(`bay-door-gap:${door.id}`, `${door.name} is too far from its associated outdoor loading bay.`, [door.id, bay.id]))
+    const otherOpenings = [
+      ...(layout.loadingDocks ?? []).map((opening) => ({ ...opening, kind: 'loading dock' })),
+      ...(layout.loadingBayDoors ?? []).filter((opening) => opening.id !== door.id).map((opening) => ({ ...opening, kind: 'loading-bay door' })),
+    ]
+    for (const opening of otherOpenings) if (spans.some((a) => loadingDockSpans(opening, floor).some((b) => segmentDistance({ a: a.start, b: a.end }, { a: b.start, b: b.end }) < 1))) {
+      issues.push(issue(`bay-door-overlap:${door.id}:${opening.id}`, `${door.name} overlaps ${opening.kind} '${opening.name}'.`, [door.id, opening.id]))
+    }
+  }
+
   for (const spot of layout.parkingSpots) {
     if (spot.outline.length < 3 || !finitePoints(spot.outline) || !validPolygon(spot.outline)) {
       issues.push(issue(`parking-outline:${spot.id}`, `${spot.name} needs a finite, non-self-intersecting outline with positive area.`, [spot.id]))
@@ -386,6 +412,36 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
   for (const wall of layout.walls) obstacles.push({ id: wall.id, name: 'wall', box: wallBox(wall) })
   for (const bay of layout.loadingBays) obstacles.push({ id: bay.id, name: bay.name, outline: bay.outline })
 
+  if (layout.floorplan) for (const dock of layout.loadingDocks ?? []) {
+    const approachAreas = loadingDockApproachAreas(layout.floorplan, [dock])
+    for (const approach of approachAreas) {
+      for (const bay of layout.loadingBays) if (validPolygon(bay.outline) && polygonOverlaps(approach, bay.outline)) {
+        issues.push(issue(`dock-approach-bay:${dock.id}:${bay.id}`, `${bay.name} blocks the clear truck approach to ${dock.name}.`, [dock.id, bay.id]))
+      }
+      for (const obstacle of obstacles) {
+        if (layout.loadingBays.some((bay) => bay.id === obstacle.id)) continue
+        const outline = obstacle.outline ?? (obstacle.box ? boxCorners(obstacle.box) : [])
+        if (outline.length >= 3 && validPolygon(outline) && polygonOverlaps(approach, outline)) {
+          issues.push(issue(`dock-approach:${dock.id}:${obstacle.id}`, `${obstacle.name} blocks the clear truck approach to ${dock.name}.`, [dock.id, obstacle.id]))
+        }
+      }
+      for (const instance of forkliftInstances) {
+        const truck = truckById.get(instance.typeId)
+        const footprint = truck && forkliftFootprint(truck, instance)
+        if (footprint && polygonOverlaps(approach, footprint)) issues.push(issue(`dock-approach-forklift:${dock.id}:${instance.id}`, `A parked forklift blocks the clear truck approach to ${dock.name}.`, [dock.id, instance.id]))
+      }
+      for (const spot of layout.parkingSpots) if (validPolygon(spot.outline) && polygonOverlaps(approach, spot.outline)) {
+        issues.push(issue(`dock-approach-parking:${dock.id}:${spot.id}`, `${spot.name} blocks the clear truck approach to ${dock.name}.`, [dock.id, spot.id]))
+      }
+      for (const barrier of layout.safetyBarriers) if (barrierCollisionSegments(barrier).some((segment) => segmentPolygonDistance(segment, approach) < Math.max(0, barrier.thicknessMm) / 2 - EPSILON)) {
+        issues.push(issue(`dock-approach-barrier:${dock.id}:${barrier.id}`, `${barrier.name} blocks the clear truck approach to ${dock.name}.`, [dock.id, barrier.id]))
+      }
+      for (const station of layout.serviceStations) if (pointInPolygon(station, approach)) {
+        issues.push(issue(`dock-approach-station:${dock.id}:${station.id}`, `${station.name} blocks the clear truck approach to ${dock.name}.`, [dock.id, station.id]))
+      }
+    }
+  }
+
   for (let first = 0; first < layout.parkingSpots.length; first++) {
     for (let second = first + 1; second < layout.parkingSpots.length; second++) {
       if (polygonOverlaps(layout.parkingSpots[first].outline, layout.parkingSpots[second].outline)) {
@@ -458,14 +514,15 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
     }
     const throughWalls = new Set<string>()
     for (const wall of layout.walls) {
-      if (segments(route.points).some((segment) => segmentsIntersect(segment, { a: wall.start, b: wall.end }))) {
+      const wallSegment = { a: wall.start, b: wall.end }
+      if (segments(route.points).some((segment) => segmentDistance(segment, wallSegment) < halfWidth + Math.max(0, wall.thickness) / 2 - EPSILON)) {
         throughWalls.add(wall.id)
-        issues.push(issue(`route-wall:${route.id}:${wall.id}`, `${route.name} passes through a wall. Route it around the wall or through an opening.`, [route.id, wall.id]))
+        issues.push(issue(`route-wall:${route.id}:${wall.id}`, `${route.name} passes through or too close to a wall. Route it around the wall.`, [route.id, wall.id]))
       }
     }
     if (layout.floorplan) {
-      const entry = boundaryEntryProblem(route, layout.floorplan, layout.loadingDocks ?? [], layout.utilities)
-      if (entry === 'no-opening') issues.push(issue(`route-entry:${route.id}`, `${route.name} crosses the outer wall without a door or loading dock.`, [route.id]))
+      const entry = boundaryEntryProblem(route, layout.floorplan, layout.loadingDocks ?? [], layout.utilities, layout.loadingBayDoors ?? [], 'truck')
+      if (entry === 'no-opening') issues.push(issue(`route-entry:${route.id}`, `${route.name} crosses the outer wall outside a loading dock or loading-bay door. Normal exits are pedestrian-only.`, [route.id]))
       if (entry === 'never-enters') issues.push(issue(`route-entry:${route.id}`, `${route.name} doesn't reach the factory. End it at a door or loading dock.`, [route.id]))
       if (route.access && accessRoadInside(route.points, layout.floorplan)) issues.push(issue(`route-inside:${route.id}`, `${route.name} runs inside the factory. Access roads stop at the outer wall; use a forklift route inside.`, [route.id]))
     }
@@ -498,6 +555,16 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
         issues.push(issue(`pedestrian-parallel:${pedestrianRoute.id}`, `${pedestrianRoute.name} is not a valid parallel offset from its selected forklift route.`, [pedestrianRoute.id, pedestrianRoute.parallel.truckRouteId]))
       }
     }
+    const halfWidth = Math.max(0, pedestrianRoute.usableWidthMm) / 2
+    for (const wall of layout.walls) {
+      if (segments(pedestrianRoute.points).some((segment) => segmentDistance(segment, { a: wall.start, b: wall.end }) < halfWidth + Math.max(0, wall.thickness) / 2 - EPSILON)) {
+        issues.push(issue(`pedestrian-wall:${pedestrianRoute.id}:${wall.id}`, `${pedestrianRoute.name} passes through or too close to a wall.`, [pedestrianRoute.id, wall.id]))
+      }
+    }
+    if (layout.floorplan) {
+      const entry = boundaryEntryProblem(pedestrianRoute, layout.floorplan, [], layout.utilities, layout.loadingBayDoors ?? [], 'pedestrian')
+      if (entry === 'no-opening') issues.push(issue(`pedestrian-entry:${pedestrianRoute.id}`, `${pedestrianRoute.name} crosses the outer wall outside an exit or loading-bay door.`, [pedestrianRoute.id]))
+    }
   }
 
   for (const barrier of layout.safetyBarriers) {
@@ -507,6 +574,18 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
     }
     const halfThickness = barrier.thicknessMm / 2
     const barrierSegments = barrierCollisionSegments(barrier)
+    for (const wall of layout.walls) {
+      if (barrierSegments.some((segment) => segmentDistance(segment, { a: wall.start, b: wall.end }) < halfThickness + Math.max(0, wall.thickness) / 2 - EPSILON)) {
+        issues.push(issue(`barrier-wall:${barrier.id}:${wall.id}`, `${barrier.name} passes through or overlaps a wall.`, [barrier.id, wall.id]))
+      }
+    }
+    if (layout.floorplan) {
+      const outline = floorOutline(layout.floorplan)
+      const outerEdges = outline.map((point, index) => ({ a: point, b: outline[(index + 1) % outline.length] }))
+      if (barrierSegments.some((segment) => outerEdges.some((edge) => segmentDistance(segment, edge) < halfThickness + EPSILON))) {
+        issues.push(issue(`barrier-outer-wall:${barrier.id}`, `${barrier.name} crosses the factory's outer wall.`, [barrier.id]))
+      }
+    }
     for (const machine of layout.machines) {
       const type = machineTypeFor(machine)
       if (!type || barrierSegments.every((segment) => segmentBoxDistance(segment, bodyBox(type, machine)) >= halfThickness - EPSILON)) continue
@@ -637,6 +716,31 @@ function polygonOverlaps(first: Point[], second: Point[]) {
     )))
 }
 
+/** Used by placement actions so a dock's outside manoeuvring lane cannot be occupied. */
+export function blocksLoadingDockApproach(outline: Point[], floorplan: Floorplan | null | undefined, docks: LoadingDock[]) {
+  if (!floorplan) return false
+  return loadingDockApproachAreas(floorplan, docks).some((approach) => polygonOverlaps(outline, approach))
+}
+
+export function pointBlocksLoadingDockApproach(point: Point, floorplan: Floorplan | null | undefined, docks: LoadingDock[]) {
+  if (!floorplan) return false
+  return loadingDockApproachAreas(floorplan, docks).some((approach) => pointInPolygon(point, approach))
+}
+
+export function safetyBarrierBlocksLoadingDockApproach(
+  points: Point[],
+  thicknessMm: number,
+  floorplan: Floorplan | null | undefined,
+  docks: LoadingDock[],
+) {
+  if (!floorplan) return false
+  const approaches = loadingDockApproachAreas(floorplan, docks)
+  const candidate: SafetyBarrier = { id: '__candidate__', name: 'Safety barrier', points, thicknessMm, purpose: 'pedestrian-separation' }
+  return approaches.some((approach) => barrierCollisionSegments(candidate).some((segment) =>
+    segmentPolygonDistance(segment, approach) < Math.max(0, thicknessMm) / 2 - EPSILON,
+  ))
+}
+
 /** Half the width of a door (exit) opening in the outer wall, mm. */
 const DOOR_HALF_WIDTH_MM = 1000
 
@@ -690,19 +794,21 @@ export function accessRoadInside(points: Point[], floorplan: Floorplan) {
     segments(points).some((seg) => deepInside({ x: (seg.a.x + seg.b.x) / 2, y: (seg.a.y + seg.b.y) / 2 }, outline))
 }
 
-/**
- * Where a route meets the outer wall it must pass through a loading dock or a door (exit).
- * An access road that never crosses the outer wall doesn't reach the factory.
- */
+/** Check outer-wall crossings against the opening types permitted for each route. */
 export function boundaryEntryProblem(
-  route: Pick<TruckRoute, 'points' | 'access'>,
+  route: Pick<TruckRoute, 'points' | 'usableWidthMm'> & Partial<Pick<TruckRoute, 'access'>>,
   floorplan: Floorplan,
   docks: LoadingDock[],
   utilities: Utility[],
+  bayDoors: LoadingBayDoor[] = [],
+  routeKind: 'truck' | 'pedestrian' = 'truck',
 ): 'no-opening' | 'never-enters' | null {
   const outline = floorplan.outline ?? [{ x: 0, y: 0 }, { x: floorplan.width, y: 0 }, { x: floorplan.width, y: floorplan.depth }, { x: 0, y: floorplan.depth }]
   const edges = outline.map((point, index) => ({ a: point, b: outline[(index + 1) % outline.length] }))
-  const spans = docks.flatMap((dock) => loadingDockSpans(dock, floorplan))
+  const spans = [
+    ...(routeKind === 'truck' ? docks : []),
+    ...bayDoors,
+  ].flatMap((opening) => loadingDockSpans(opening, floorplan))
   const doors = utilities.filter((u) => u.kind === 'exit')
   let crossings = 0
   for (const segment of segments(route.points)) {
@@ -710,9 +816,19 @@ export function boundaryEntryProblem(
       const p = segmentIntersectionPoint(segment, edge)
       if (!p) continue
       crossings++
-      const atDock = spans.some((span) => pointSegmentDistance(p, { a: span.start, b: span.end }) <= 1)
-      const atDoor = doors.some((door) => distance(p, door) <= DOOR_HALF_WIDTH_MM)
-      if (!atDock && !atDoor) return 'no-opening'
+      const halfWidth = Math.max(0, route.usableWidthMm) / 2
+      const atLoadingOpening = spans.some((span) => {
+        const length = distance(span.start, span.end)
+        if (length <= EPSILON || length + EPSILON < route.usableWidthMm) return false
+        const dx = (span.end.x - span.start.x) / length
+        const dy = (span.end.y - span.start.y) / length
+        return pointSegmentDistance(p, {
+          a: { x: span.start.x + dx * halfWidth, y: span.start.y + dy * halfWidth },
+          b: { x: span.end.x - dx * halfWidth, y: span.end.y - dy * halfWidth },
+        }) <= 1
+      })
+      const atExit = routeKind === 'pedestrian' && doors.some((door) => distance(p, door) <= Math.max(0, DOOR_HALF_WIDTH_MM - halfWidth))
+      if (!atLoadingOpening && !atExit) return 'no-opening'
     }
   }
   if (route.access && crossings === 0) return 'never-enters'
