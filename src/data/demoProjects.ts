@@ -1,3 +1,4 @@
+import { getMachineType } from '@/data/catalog'
 import { exampleWorkshop } from '@/data/exampleWorkshop'
 import { DEFAULT_LOADING_DOCK_DEPTH_MM, DEFAULT_LOADING_DOCK_HEIGHT_MM, nearestLoadingDockPosition } from '@/lib/loadingDocks'
 import type { Project } from '@/store'
@@ -25,12 +26,28 @@ export function demoProjects(): Project[] {
   return [fridayLayout(), optionBLayout(), mondayLayout()]
 }
 
-/** The example renamed to Workshop 3, with the demo's station goal and no comments. */
+/**
+ * Moves for the demo only (the example workshop itself is unchanged): the bottom row of Zone 4
+ * stands closer to the bottom wall, so the large jig has about half a metre of play instead of
+ * a few centimetres, and a slightly off drag or typo doesn't turn things red mid-recording.
+ */
+const ROOM_FOR_THE_JIG: Record<string, Partial<MachineInstance>> = {
+  // The press stands against the wall, so it keeps only a little space behind it.
+  'M10 Press 30 t': { y: 12300, clearance: { ...getMachineType('hydraulic-press-30t')!.clearance, back: 200 } },
+  'M11 Parts washer': { y: 12300 },
+  'A4 Work bench 3': { y: 12550 },
+  'Chemicals cabinet': { y: 12700 },
+}
+
+/** The example renamed to Workshop 3, with the demo's station goal, room for the jig, no comments. */
 function workshop3(name: string): Project {
   const p = exampleWorkshop()
   return {
     ...p,
     floorplan: { ...p.floorplan, name },
+    machines: p.machines.map((m) => (m.name && ROOM_FOR_THE_JIG[m.name] ? { ...m, ...ROOM_FOR_THE_JIG[m.name] } : m)),
+    // The main aisle is 1.8 m wide instead of 1.9 m (its lower edge 0.1 m higher).
+    zones: (p.zones ?? []).map((z) => (z.name === 'Main aisle' ? { ...z, y: (5250 + 7050) / 2, depth: 7050 - 5250 } : z)),
     comments: [],
     setup: { ...p.setup, floorName: 'Workshop 3', stationTarget: STATION_TARGET },
   }
@@ -44,9 +61,9 @@ function mondayLayout(): Project {
 // --- Friday: Victoria's layout -------------------------------------------------------------
 
 /** The large jig: in the middle of Zone 4, front towards the main aisle (where the tables were). */
-const J2 = { x: 9000, y: 8750, rotation: 180 }
-/** Where Magnus finds it on Wednesday: 0.25 m too far up, its body in the main aisle. */
-const J2_IN_AISLE = { ...J2, y: 8500 }
+const J2 = { x: 9000, y: 8800, rotation: 180 }
+/** Where Magnus finds it on Wednesday: 0.5 m too far up, its body 0.25 m into the main aisle. */
+const J2_IN_AISLE = { ...J2, y: 8300 }
 /**
  * The small jig, top of Zone 5, front facing down towards the QC table. It stands close to the
  * office wall, so it keeps less free space on that side (like the press brake).

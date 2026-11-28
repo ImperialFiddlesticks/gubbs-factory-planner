@@ -16,7 +16,7 @@ English voice-over over screen captures, recorded scene by scene. Focus: simplic
 | 1:50–2:10 | Twist 2: draw a 3.0 m height limit (crane runway); the 3.5 m jig shakes red. | height zones |
 | 2:10–2:30 | Twist 3: exit-routes layer on; squeezing near the office cuts it off from its exit. | safety layer |
 | 2:30–2:55 | Breakthrough: move the QC table, place jig 2, a belt snaps on (click) and the table turns to face it; work text, people, colour; labels stay upright. | conveyors, station details |
-| 2:55–3:25 | Wednesday (open "Workshop 3 – Friday"): blue chat bubble on J2's corner from Magnus (maintenance): "J2 sticks into the main aisle – our forklifts need the full width." Nudge J2 0.25 m down; Mark as resolved (ding, mint). | chat bubbles |
+| 2:55–3:25 | Wednesday (open "Workshop 3 – Friday"): blue chat bubble on J2's corner from Magnus (maintenance): "J2 sticks into the main aisle – our forklifts need the full width." Mark as resolved (ding, mint), then set J2 Y from 8.3 to 8.8. | chat bubbles |
 | 3:25–4:05 | Thursday: Option B ("keep the pallets inside") vs A in Compare; A wins: 0 vs 13 warnings, B cuts the office off from its exit. | compare |
 | 4:05–4:25 | Friday 10:00: goal 19 / 19 with no warnings, confetti + fanfare (fires at the nudge above; cut it in here). | goal |
 | 4:25–4:40 | Close: "Simple. Safe. Iterative. From Monday's e-mail to Friday's decision." | (video editor) |
@@ -25,8 +25,9 @@ English voice-over over screen captures, recorded scene by scene. Focus: simplic
 Preparation:
 - [x] 1. Demo layouts (`src/data/demoProjects.ts`), loaded with one click ("Load demo projects (Workshop 3)" in the project menu, and a small link on the welcome page). Decided trade-off: the workshop is full, so the two jigs replace the pre-assembly table and the pallet spots move out to an outdoor loading bay at the folding door. Goal 19 stations.
   - "Workshop 3 – Monday": the example workshop, 0 warnings, 18 / 19.
-  - "Workshop 3 – Friday": J2 large jig (6 × 3 m, 3.5 m) in the middle of Zone 4 where the tables were; J3 small jig at the top of Zone 5, a 1.5 m belt down to the QC table; a new power point; the 3.0 m crane runway over Zone 5; loading dock + outdoor pallet bay. One warning: J2 is 0.25 m into the main aisle (Magnus's open comment); moving it down clears it and reaches the goal.
+  - "Workshop 3 – Friday": J2 large jig (6 × 3 m, 3.5 m) in the middle of Zone 4 where the tables were; J3 small jig at the top of Zone 5, a 1.5 m belt down to the QC table; a new power point; the 3.0 m crane runway over Zone 5; loading dock + outdoor pallet bay. One warning: J2 is 0.25 m into the main aisle at Y 8.3 (Magnus's open comment); Y 8.8 clears it and reaches the goal.
   - "Workshop 3 – Option B": same jigs, pallets kept inside along the bottom wall, QC table by the office door: 13 warnings, the office has no route to an exit.
+  - Room for error (demo projects only): M10 press (back clearance 0.2 m), M11 washer, A4 bench and the chemicals cabinet stand closer to the bottom wall, and the main aisle is 1.8 m instead of 1.9 m, so J2 fits anywhere from Y 8.55 to 9.1 (was 8.65–8.85); its scripted spot is (9.0, 8.8).
   - Rule fix found on the way: conveyor belts no longer need their own walking route to an exit or extinguisher (nobody works at a belt; a belt linked between two machines has no free corner), also left out of the compare table's longest walk.
 - [ ] 2. Twist check script: confirm each scripted spot triggers its warning in the Monday layout, and list the exact positions to aim for while recording.
 - [ ] 3. Cards (e-mail, old way, close) and the Lovable 3D clip: in the video editor.
