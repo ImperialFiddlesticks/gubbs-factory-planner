@@ -6,8 +6,7 @@ import { playSound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 import { usePlanner } from '@/store'
 
-/** Confetti colours: Saab yellow, blue and white. */
-const CONFETTI = ['var(--saab-yellow)', 'var(--saab-blue)', 'var(--feedback-green)', 'var(--saab-yellow-dark)']
+const CONFETTI = ['var(--foundry-blue)', 'var(--foundry-teal)', 'var(--foundry-success)', 'var(--foundry-warning)']
 const PIECES = 14
 
 /** Top-bar goal: placed stations against the wizard's target, plus the warning count. */
@@ -55,12 +54,12 @@ export function GoalCounter() {
         key={burst}
         className={cn(
           'flex items-center gap-2 rounded-full px-3 py-1 text-sm',
-          reached ? 'bg-(--feedback-green) text-white' : 'bg-secondary',
+          reached ? 'bg-(--foundry-success) text-(--foundry-charcoal)' : 'bg-secondary',
           burst > 0 && reached && 'animate-goal-pop',
         )}
       >
         {reached && <CircleCheck className="size-4" aria-hidden />}
-        <span className="font-semibold tabular-nums">
+        <span className="font-mono font-semibold tabular-nums">
           {placed} / {target}
         </span>
         <span className={reached ? 'text-white/90' : 'text-muted-foreground'}>
@@ -69,7 +68,7 @@ export function GoalCounter() {
         {!reached && (
           <span className="h-1.5 w-16 overflow-hidden rounded-full bg-background" aria-hidden>
             <span
-              className="block h-full rounded-full bg-accent transition-[width] duration-300"
+              className="block h-full rounded-full bg-primary transition-[width] duration-300"
               style={{ width: `${Math.min(100, (placed / target) * 100)}%` }}
             />
           </span>
@@ -78,8 +77,8 @@ export function GoalCounter() {
 
       <span
         className={cn(
-          'flex items-center gap-1 text-sm tabular-nums',
-          warnings > 0 ? 'text-(--amber-text)' : 'text-muted-foreground',
+          'flex items-center gap-1 font-mono text-sm tabular-nums',
+          warnings > 0 ? 'text-(--foundry-warning)' : 'text-muted-foreground',
         )}
       >
         <TriangleAlert className="size-4" aria-hidden />

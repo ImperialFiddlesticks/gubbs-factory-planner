@@ -1,5 +1,6 @@
 import { ArrowRight, Factory, LayoutGrid, Ruler, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { usePlanner } from '@/store'
 
 const HIGHLIGHTS = [
@@ -15,9 +16,8 @@ export function WelcomeScreen() {
 
   return (
     <div className="theme-chrome flex h-screen flex-col">
-      <header className="relative z-10 flex h-14 items-center gap-3 border-b bg-card px-4 shadow-soft">
-        <span className="h-6 w-1 bg-accent" aria-hidden />
-        <span className="text-sm font-semibold tracking-widest uppercase">Factory Planner</span>
+      <header className="foundry-header relative z-10 flex h-14 items-center border-b px-4 pr-16 shadow-soft">
+        <FoundryBrand />
       </header>
 
       <main className="flex flex-1 items-center overflow-y-auto">
@@ -37,7 +37,7 @@ export function WelcomeScreen() {
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button
                 size="lg"
-                className="bg-accent text-accent-foreground hover:bg-(--saab-yellow-dark)"
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
                 onClick={startSetup}
                 autoFocus
               >

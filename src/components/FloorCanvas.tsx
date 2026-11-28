@@ -46,7 +46,7 @@ import { CommentBubble } from '@/components/CommentBubble'
 import { MapLegend } from '@/components/MapLegend'
 import { playSound } from '@/lib/sound'
 import { usePlanner, type Placing } from '@/store'
-import { CANVAS, CANVAS_FONT } from '@/theme'
+import { CANVAS, CANVAS_MONO_FONT } from '@/theme'
 import type { Floorplan, ForkliftInstance, LoadingBay, LoadingDock, MachineInstance, Pillar, Point, TruckType, Utility, Wall, Zone, ZoneKind } from '@/types'
 
 interface FloorCanvasProps {
@@ -1062,7 +1062,7 @@ function FloorStage({
             >
               <Label x={-60} y={-24} listening={false}>
                 <Tag fill={CANVAS.selected} cornerRadius={3} />
-                <Text text={measureLabel} fontSize={12} padding={5} fill="black" />
+                <Text fontFamily={CANVAS_MONO_FONT} text={measureLabel} fontSize={12} padding={5} fill="black" />
               </Label>
             </Group>
           </Group>
@@ -1199,7 +1199,7 @@ function ZoneGhost({ kind, a, b, fit }: { kind: ZoneKind; a: Point; b: Point; fi
       <Group x={(r.x + r.width) * SCALE} y={(r.y + r.depth) * SCALE} scaleX={1 / fit} scaleY={1 / fit}>
         <Label x={6} y={6}>
           <Tag fill={CANVAS.selected} cornerRadius={3} />
-          <Text fontFamily={CANVAS_FONT}
+          <Text fontFamily={CANVAS_MONO_FONT}
             text={`${(r.width / 1000).toFixed(1)} × ${(r.depth / 1000).toFixed(1)} m · ${zoneArea(r)} m²`}
             fontSize={11}
             padding={4}
@@ -1242,7 +1242,7 @@ function ParkingRectangleGhost({ start, end, fit }: { start: Point; end: Point; 
   const px = { x: rect.x * SCALE, y: rect.y * SCALE, width: rect.width * SCALE, height: rect.depth * SCALE }
   return <Group listening={false}>
     <Rect {...px} fill="#facc1533" stroke="#ca8a04" strokeWidth={2 / fit} dash={[8 / fit, 4 / fit]} />
-    <Text fontFamily={CANVAS_FONT} text={`${(rect.width / 1000).toFixed(1)} × ${(rect.depth / 1000).toFixed(1)} m`} x={px.x + 5 / fit} y={px.y + 5 / fit} fontSize={11 / fit} fill="#854d0e" />
+    <Text fontFamily={CANVAS_MONO_FONT} text={`${(rect.width / 1000).toFixed(1)} × ${(rect.depth / 1000).toFixed(1)} m`} x={px.x + 5 / fit} y={px.y + 5 / fit} fontSize={11 / fit} fill="#854d0e" />
   </Group>
 }
 

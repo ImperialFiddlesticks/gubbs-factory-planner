@@ -33,6 +33,7 @@ function Planner() {
   const [catalogCollapsed, setCatalogCollapsed] = useState(false)
   const [propertiesCollapsed, setPropertiesCollapsed] = useState(false)
   const [factoryPropertiesOpen, setFactoryPropertiesOpen] = useState(false)
+  const [layoutChecksRequest, setLayoutChecksRequest] = useState(0)
 
   const [onboardingStage, setOnboardingStage] = useState<OnboardingStage>(() =>
     localStorage.getItem(ONBOARDING_SEEN_KEY) === 'true' || !floorplan || machines.length > 0
@@ -87,6 +88,12 @@ function Planner() {
     setOnboardingStage(null)
   }
 
+  function openNotifications() {
+    setFactoryPropertiesOpen(false)
+    setPropertiesCollapsed(false)
+    setLayoutChecksRequest((request) => request + 1)
+  }
+
   const onboardingMessage =
     activeOnboardingStage === 'equipment'
       ? 'Time to create your factory. Start by adding equipment from the left sidebar.'
@@ -102,6 +109,7 @@ function Planner() {
         onOpenFactoryProperties={() => setFactoryPropertiesOpen(true)}
         onOpenHelp={openHelp}
         onOpenSimulation={() => setSimulationOpen(true)}
+        onOpenNotifications={openNotifications}
       />
 
       <CatalogPanel
@@ -127,6 +135,7 @@ function Planner() {
         showFactoryProperties={factoryPropertiesOpen}
         collapsed={propertiesCollapsed}
         onToggle={() => setPropertiesCollapsed((collapsed) => !collapsed)}
+        layoutChecksRequest={layoutChecksRequest}
       />
 
     </div>

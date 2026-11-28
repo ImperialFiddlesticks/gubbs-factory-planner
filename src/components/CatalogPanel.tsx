@@ -53,7 +53,7 @@ const metres = (mm: number) => `${mm / 1000}`
 /** A list item: a white card that lifts on hover, like a build-mode item. */
 const cardClass =
   'w-full rounded-xl border bg-card p-3 text-left shadow-soft transition-[translate,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-(--warm-400) hover:shadow-lift focus-visible:border-ring focus-visible:outline-none active:translate-y-0'
-const activeClass = 'border-accent ring-2 ring-accent/60 hover:border-accent'
+const activeClass = 'border-primary ring-2 ring-primary/35 hover:border-primary'
 
 type CatalogTab = 'machines' | 'structures' | 'zones' | 'forklifts' | 'utilities'
 
@@ -142,7 +142,7 @@ export function CatalogPanel({
     return (
       <aside className={cn(
         'theme-chrome planner-catalog is-collapsed flex flex-col items-center border-r py-2',
-        highlighted && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
+        highlighted && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
       )}>
         <button
           type="button"
@@ -161,7 +161,7 @@ export function CatalogPanel({
   return (
     <aside className={cn(
       'theme-chrome planner-catalog flex min-h-0 flex-col border-r',
-      highlighted && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
+      highlighted && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
     )}>
       {/* Fixed head: title, search and the build-mode tabs. */}
       <div className="border-b px-4 pt-4 pb-3">
@@ -205,7 +205,7 @@ export function CatalogPanel({
                   className={cn(
                     'grid size-10 place-items-center rounded-full border-2 shadow-soft transition-[translate,background-color,border-color,box-shadow] duration-150 group-hover:-translate-y-0.5 group-hover:shadow-lift group-focus-visible:ring-2 group-focus-visible:ring-ring',
                     selected
-                      ? 'border-(--saab-yellow-dark) bg-accent text-accent-foreground'
+                      ? 'border-primary bg-primary text-primary-foreground'
                       : 'border-card bg-card text-muted-foreground group-hover:text-foreground',
                   )}
                 >
@@ -352,7 +352,7 @@ function MachineFilter({
           onClick={() => setOpen((o) => !o)}
           className={cn(
             'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs leading-none font-bold shadow-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            open || active ? 'border-foreground bg-foreground text-background' : 'bg-card text-foreground hover:bg-muted',
+            open || active ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-foreground hover:bg-muted',
           )}
         >
           <SlidersHorizontal className="size-3.5" aria-hidden />
@@ -408,7 +408,7 @@ function CategoryChip({ label, colour, selected, onClick }: { label: string; col
       onClick={onClick}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] leading-none font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        selected ? 'border-foreground bg-foreground text-background' : 'bg-card text-foreground hover:bg-muted',
+        selected ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-foreground hover:bg-muted',
       )}
     >
       {colour && <span className="size-2 rounded-full" style={{ backgroundColor: colour }} aria-hidden />}
@@ -454,8 +454,8 @@ function MachineItem({ type }: { type: MachineType }) {
     >
       <TileThumbnail typeId={type.id} />
       <span className="mt-1.5 block truncate px-1 text-[13px] leading-tight font-bold">{shortCatalogName(type.id)}</span>
-      <span className="mb-0.5 block px-1 text-[11px] text-muted-foreground">
-        {metres(type.width)} × {metres(type.depth)} m
+      <span className="mb-0.5 block px-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="font-mono tabular-nums">{metres(type.width)} × {metres(type.depth)} m</span>
       </span>
       {active && <PlacingRibbon />}
     </button>
@@ -466,7 +466,7 @@ function MachineItem({ type }: { type: MachineType }) {
 /** A small "Placing" ribbon on the tile being placed. */
 function PlacingRibbon({ label = 'Placing' }: { label?: string }) {
   return (
-    <span className="absolute top-2.5 left-2.5 rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold text-accent-foreground shadow-soft">
+    <span className="absolute top-2.5 left-2.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-primary-foreground shadow-soft">
       {label}
     </span>
   )
@@ -597,7 +597,7 @@ function InfoCard({ typeId, anchor }: { typeId: string; anchor: DOMRect }) {
         {stats.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-semibold">{value}</dd>
+            <dd className="font-mono font-semibold tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -694,7 +694,7 @@ function PillarItem() {
       <span>
         <span className="block text-sm font-medium">Pillar</span>
         <span className="block text-xs text-muted-foreground">
-          {size} × {size} m · size editable
+          <span className="font-mono tabular-nums">{size} × {size} m</span> · size editable
         </span>
         {active && <Badge className="mt-1">Placing</Badge>}
       </span>
@@ -882,7 +882,7 @@ function TruckInfrastructure() {
           {customTypes.map((type) => {
             const placeable = type.widthMm !== null && type.widthMm > 0 && type.lengthMm !== null && type.lengthMm > 0
             return <button key={type.id} type="button" disabled={!placeable} aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 text-left disabled:opacity-50', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
-              <Truck className="size-4 shrink-0 text-blue-700" aria-hidden />
+              <Truck className="size-4 shrink-0 text-primary" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name}</span>
               <span className="text-[10px] text-muted-foreground">{placeable ? 'Place' : 'Set dimensions'}</span>
             </button>
@@ -892,7 +892,7 @@ function TruckInfrastructure() {
       {placedModels.length > 0 && <div className="space-y-1">
         <div className="px-1 text-xs font-medium text-muted-foreground">Models in this project</div>
         {placedModels.map(({ type, count }) => <button key={type.id} type="button" aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 text-left', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-[3px] border-2 border-blue-600 bg-blue-600/10 text-blue-700"><Truck className="size-4" aria-hidden /></span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary"><Truck className="size-4" aria-hidden /></span>
           <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name} ×{count}</span>
           <span className="text-[10px] text-muted-foreground">Place</span>
         </button>)}
@@ -908,12 +908,12 @@ function TruckInfrastructure() {
               return <div key={presetId} className={cn(cardClass, 'py-2', active && activeClass)}>
                 <button type="button" aria-pressed={active} className="w-full text-left" onClick={() => startPlacingForklift(presetId, type)}>
                   <span className="block text-xs font-medium">{preset.name} · place</span>
-                  <span className="block text-[11px] text-muted-foreground">{preset.widthMm ?? '—'} × {preset.lengthMm ?? '—'} mm · {preset.loadCapacityKg ?? '—'} kg</span>
-                  <span className="block text-[11px] text-muted-foreground">Turning {preset.turningRadiusMm ?? 'not listed'} mm · aisle {preset.minimumAisleWidthMm ?? 'not listed'} mm</span>
+                  <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">{preset.widthMm ?? '—'} × {preset.lengthMm ?? '—'} mm · {preset.loadCapacityKg ?? '—'} kg</span>
+                  <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">Turning {preset.turningRadiusMm ?? 'not listed'} mm · aisle {preset.minimumAisleWidthMm ?? 'not listed'} mm</span>
                   {active && <Badge className="mt-1">Placing · click multiple locations</Badge>}
                 </button>
                 <div className="mt-1 flex items-center justify-between">
-                  <a className="text-[11px] text-blue-700 underline" href={preset.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>
+                  <a className="text-[11px] text-primary underline" href={preset.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>
                   <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => addTruckType(type)}>Create editable copy</button>
                 </div>
               </div>

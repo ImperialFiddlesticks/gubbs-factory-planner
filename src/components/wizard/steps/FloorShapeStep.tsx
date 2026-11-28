@@ -127,7 +127,7 @@ export function FloorShapeStep() {
               <p className="text-destructive">{error}</p>
             ) : (
               <p className="text-muted-foreground">
-                Floor area <span className="font-semibold text-foreground">{area!.toFixed(1)} m²</span>
+                Floor area <span className="font-mono font-semibold tabular-nums text-foreground">{area!.toFixed(1)} m²</span>
                 {grid.enabled && !gridError && (
                   <>
                     {' · '}
@@ -199,7 +199,7 @@ export function FloorShapeStep() {
           <div>
             <dt className="text-muted-foreground">Floor shape</dt>
             <dd className="font-medium">
-              {shapeSelected ? shapeName : 'Not selected'} · {formatMetres(shape.width)} × {formatMetres(shape.depth)} m
+              {shapeSelected ? shapeName : 'Not selected'} · <span className="font-mono text-xs tabular-nums">{formatMetres(shape.width)} × {formatMetres(shape.depth)} m</span>
             </dd>
           </div>
           <div>

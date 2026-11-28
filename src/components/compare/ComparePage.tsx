@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check } from 'lucide-react'
 import { FloorPreview } from '@/components/compare/FloorPreview'
 import { Button } from '@/components/ui/button'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { projectFigures, type ProjectFigures } from '@/lib/compare'
 import { useElementSize } from '@/lib/useElementSize'
 import { cn } from '@/lib/utils'
@@ -45,10 +46,9 @@ export function ComparePage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <header className="relative z-10 border-b bg-card shadow-soft">
-        <div className="flex h-14 items-center gap-3 px-4">
-          <span className="h-6 w-1 bg-accent" aria-hidden />
-          <span className="text-sm font-semibold tracking-widest uppercase">Factory Planner</span>
+      <header className="foundry-header relative z-10 border-b shadow-soft">
+        <div className="flex h-14 items-center gap-3 px-4 pr-16">
+          <FoundryBrand />
           <span className="text-sm text-muted-foreground">Compare projects</span>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={closeCompare}>
             <ArrowLeft /> Back to planner
@@ -161,7 +161,7 @@ function FiguresTable({ a, b }: { a: ProjectFigures; b: ProjectFigures }) {
 
 function Cell({ value, best }: { value: string; best: boolean }) {
   return (
-    <td className={cn('py-2', best && 'font-semibold text-(--feedback-green)')}>
+    <td className={cn('py-2 font-mono tabular-nums', best && 'font-semibold text-(--feedback-green)')}>
       <span className="inline-flex items-center gap-1">
         {value}
         {best && <Check className="size-4" aria-label="better" />}
