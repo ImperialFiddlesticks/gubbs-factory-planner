@@ -56,7 +56,7 @@ export function TruckLogisticsNodes({
       </Group>)}
       {parkingSpots.map((spot) => <ParkingNode key={spot.id} spot={spot} fit={fit} selected={selectedIds.includes(spot.id)} interactive={interactive} />)}
       {stations.map((station) => <StationNode key={station.id} station={station} connectedUtilities={connectedStationUtilities} selected={selectedIds.includes(station.id)} fit={fit} interactive={interactive} />)}
-      {crossings.map((crossing) => <CrossingNode key={crossing.id} crossing={crossing} selected={selectedIds.includes(crossing.id)} fit={fit} interactive={interactive} />)}
+      {crossings.map((crossing) => <CrossingNode key={crossing.id} crossing={crossing} pedestrianRoutes={pedestrianRoutes.filter((route) => (crossing.pedestrianRouteIds ?? [crossing.pedestrianRouteId]).includes(route.id))} selected={selectedIds.includes(crossing.id)} fit={fit} interactive={interactive} />)}
     </>
   )
 }
@@ -272,16 +272,21 @@ function StationNode({ station, connectedUtilities, selected, fit, interactive }
   )
 }
 
-function CrossingNode({ crossing, selected, fit, interactive }: { crossing: PedestrianCrossing; selected: boolean; fit: number; interactive: boolean }) {
+function CrossingNode({ crossing, pedestrianRoutes, selected, fit, interactive }: { crossing: PedestrianCrossing; pedestrianRoutes: PedestrianRoute[]; selected: boolean; fit: number; interactive: boolean }) {
   const moveItems = usePlanner((s) => s.moveItems)
   const start = useRef<Point>({ x: crossing.x, y: crossing.y })
   const group = useRef<string[]>([])
+  const nearestSegment = pedestrianRoutes.flatMap((route) => route.points.slice(1).map((end, index) => ({ start: route.points[index], end })))
+    .sort((a, b) => pointSegmentDistance(crossing, a.start, a.end) - pointSegmentDistance(crossing, b.start, b.end))[0]
+  // The crossing stripes run across the pedestrian's direction of travel.
+  const rotation = nearestSegment ? Math.atan2(nearestSegment.end.y - nearestSegment.start.y, nearestSegment.end.x - nearestSegment.start.x) * 180 / Math.PI + 90 : 0
   return (
     <Group
       id={crossing.id}
       name="pedestrian-crossing"
       x={crossing.x * SCALE}
       y={crossing.y * SCALE}
+      rotation={rotation}
       draggable={interactive}
       onMouseDown={(event) => pressItem(crossing.id, event)}
       onTouchStart={(event) => pressItem(crossing.id, event)}
@@ -300,4 +305,12 @@ function CrossingNode({ crossing, selected, fit, interactive }: { crossing: Pede
       <Line points={[-6 / fit, 4 / fit, 6 / fit, 4 / fit]} stroke="#dc2626" strokeWidth={2 / fit} />
     </Group>
   )
+}
+
+function pointSegmentDistance(point: Point, start: Point, end: Point) {
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  const lengthSquared = dx * dx + dy * dy
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+  return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy))
 }
