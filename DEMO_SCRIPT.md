@@ -94,10 +94,10 @@ Scene 10 goes at the very end (Friday 10:00), the compare in Scene 11 before it.
   1. **Assembly & packing** → **Assembly jig, small** → place it at the top of Zone 5,
      touching the aisle: about **X 15.0, Y 7.9**.
   2. Show the **ruler** in the map toolbar: click the aisle edge, then the jig.
-  3. Fix: **Y 8.25**, and under **Working clearance** set **Right 0.7** (it stands by the
-     office wall).
+  3. Fix the aisle: **Y 8.25**. **Leave the wall warning on purpose** (*"a wall blocks the
+     clearance"*): it keeps one warning open so the confetti waits for Friday.
 - **See:** first *"stands in the keep-clear aisle"* plus *"a wall blocks the clearance"*;
-  both clear after the fix.
+  the aisle warning clears, the wall warning stays (on purpose).
 - **Say:** *"The forklift aisle stays clear. Always."*
 
 ### Scene 8: Breakthrough (2:30)
@@ -110,8 +110,9 @@ Scene 10 goes at the very end (Friday 10:00), the compare in Scene 11 before it.
      **people 3**, a colour.
 - **See:** the belt clicks onto the jig; the QC table **snaps and turns to face the belt**
   and its clash clears. Labels stay upright when things turn.
-- **Stop here.** One warning is left (*"Conveyor has no power point"*) — leave it, so the
-  confetti is saved for Friday.
+- **Stop here.** One warning is left (the small jig's *"a wall blocks the clearance"* from
+  Scene 7) — leave it, so the confetti is saved for Friday. (If you fixed it, the confetti
+  fires now: cut it out in the editor, or mute with the speaker icon before the QC snap.)
 - **Say:** *"A belt links the jig to inspection. Snapping, not drawing."*
 
 ---
@@ -132,7 +133,7 @@ Scene 10 goes at the very end (Friday 10:00), the compare in Scene 11 before it.
 ### Scene 11: Thursday — compare (video 3:25)
 - **Do:** project menu → **Compare…** → **A: Workshop 3 – Friday**,
   **B: Workshop 3 – Option B**.
-- **See:** A wins: **0 vs 13 warnings**, longest walk **15.2 m vs "no route"** — B's QC table
+- **See:** A wins: **0 vs 12 warnings**, longest walk **15.2 m vs "no route"** — B's QC table
   blocks the office door. Try the **overlay** view once to see which looks best.
 - **Say:** *"She tried another option. A wins — and the numbers show why."*
 
@@ -156,7 +157,7 @@ Scene 10 goes at the very end (Friday 10:00), the compare in Scene 11 before it.
 - **Counted R wrong:** use the panel's **Rotate 15°** button, or check the front tab.
 - **Chat bubble closed:** clicking the floor closes it — that is why Scene 9 resolves the
   comment before moving J2.
-- **Extra warning next to the scripted one** (Scenes 5 and 7): real, and it clears by the
-  end of the step.
+- **Extra warning next to the scripted one** (Scene 5): real, and it clears by the end of the
+  step. In Scene 7 the extra wall warning is kept on purpose (see Scene 8).
 - **Odd layout (old numbers)?** Projects loaded before the latest version are kept in the
   browser: clear the storage and load the demo again.
