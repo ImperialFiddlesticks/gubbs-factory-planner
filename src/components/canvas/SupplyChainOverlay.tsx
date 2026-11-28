@@ -3,23 +3,23 @@ import { SCALE } from '@/constants'
 import { machineTypeFor } from '@/data/catalog'
 import type { MachineInstance } from '@/types'
 import { useSupplyChain } from '@/lib/supplyChainStore'
-import { getMaterial, simulate, stationStatus } from '@/lib/supplyChain'
-import { STATUS_COLOURS } from '@/lib/resilienceVisuals'
+import { getMaterial, stationStatus, type StationStatus } from '@/lib/supplyChain'
+
+const STATUS_COLOURS: Record<StationStatus, string> = {
+  normal: '#22c55e', blocked: '#ef4444', alternative: '#3b82f6',
+}
 
 /** Coloured halos over machines while the simulator is open. Draw-only; never moves anything. */
 export function SupplyChainOverlay({ machines }: { machines: MachineInstance[] }) {
-  const state = useSupplyChain()
-  if (!state.open) return null
-  const material = getMaterial(state.materialId)
-  const result = simulate(state)
+  const { open, materialId, delayDays, useAlternative } = useSupplyChain()
+  if (!open) return null
+  const material = getMaterial(materialId)
   return (
     <Group listening={false}>
       {machines.map((m) => {
         const type = machineTypeFor(m)
         if (!type || type.conveyor) return null
-        const status = stationStatus(type.category, material, result)
-        if (!status) return null
-        const colour = STATUS_COLOURS[status]
+        const colour = STATUS_COLOURS[stationStatus(type.category, material, delayDays, useAlternative)]
         const w = type.width * SCALE + 10
         const h = type.depth * SCALE + 10
         return (
