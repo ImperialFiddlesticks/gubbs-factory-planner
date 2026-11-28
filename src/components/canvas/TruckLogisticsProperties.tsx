@@ -4,6 +4,7 @@ import { CommitText } from '@/components/CommitText'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { supplyLines } from '@/lib/validation'
+import { pathLength } from '@/lib/truckLogistics'
 import { usePlanner } from '@/store'
 import type { ForkliftCategory, MachineInstance, Point, TruckRoute, TruckServiceStation, TruckType, Utility, Wall } from '@/types'
 
@@ -108,12 +109,12 @@ export function TruckLogisticsProperties({ id }: { id: string }) {
       <TruckTypeChecklist id="route-forklift-types" label="Forklifts checked on this route" items={truckTypes} selectedIds={route.allowedTruckTypeIds} onChange={(allowedTruckTypeIds) => updateRoute(id, { allowedTruckTypeIds })} />
       <Field id="route-direction" label="Direction"><select id="route-direction" value={route.direction} onChange={(event) => updateRoute(id, { direction: event.target.value as typeof route.direction })} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="two-way">Two-way</option><option value="one-way">One-way</option></select></Field>
       <PointEditor points={route.points} onCommit={(points) => updateRoute(id, { points })} />
-      <ParallelRouteCreator key={route.id} truckRoutes={truckRoutes} initialRouteId={route.id} onCreate={(truckRouteId, side, offset, width) => addParallelRoute(truckRouteId, side, offset, width)} />
+      <ParallelRouteCreator key={route.id} truckRoutes={truckRoutes} initialRouteId={route.id} onCreate={(truckRouteId, side, offset, width, start, end) => addParallelRoute(truckRouteId, side, offset, width, start, end)} />
     </>}
     {pedestrianRoute && <>
       <NameField id={id} name={pedestrianRoute.name} onCommit={(name) => updatePedestrianRoute(id, { name })} />
       <NumberField id={id} name="usable-width" value={pedestrianRoute.usableWidthMm} onCommit={(usableWidthMm) => updatePedestrianRoute(id, { usableWidthMm })} />
-      {pedestrianRoute.parallel ? <ParallelRouteSettings route={pedestrianRoute} truckRoutes={truckRoutes} onChange={(parallel) => updatePedestrianRoute(id, { parallel })} onRemove={() => updatePedestrianRoute(id, { parallel: undefined })} /> : <ParallelRouteCreator truckRoutes={truckRoutes} onCreate={(truckRouteId, side, offset, width) => addParallelRoute(truckRouteId, side, offset, width)} />}
+      {pedestrianRoute.parallel ? <ParallelRouteSettings route={pedestrianRoute} truckRoutes={truckRoutes} onChange={(parallel) => updatePedestrianRoute(id, { parallel })} onRemove={() => updatePedestrianRoute(id, { parallel: undefined })} /> : <ParallelRouteCreator truckRoutes={truckRoutes} onCreate={(truckRouteId, side, offset, width, start, end) => addParallelRoute(truckRouteId, side, offset, width, start, end)} />}
       <PointEditor points={pedestrianRoute.points} onCommit={(points) => updatePedestrianRoute(id, { points })} />
     </>}
     {crossing && <>
@@ -124,7 +125,7 @@ export function TruckLogisticsProperties({ id }: { id: string }) {
     </>}
     {barrier && <>
       <NameField id={id} name={barrier.name} onCommit={(name) => updateBarrier(id, { name })} />
-      {barrier.generatedForPedestrianRouteId && <p className="text-[11px] text-muted-foreground">Automatically follows its pedestrian route; editing its path detaches it.</p>}
+      {barrier.generatedForPedestrianRouteId && <p className="text-[11px] text-muted-foreground">Follows the selected pedestrian-route section. Adjust that section in its properties.</p>}
       <NumberField id={id} name="thickness" value={barrier.thicknessMm} unit="mm" min={1} onCommit={(thicknessMm) => updateBarrier(id, { thicknessMm })} />
       <Field id="barrier-purpose" label="Purpose"><select id="barrier-purpose" value={barrier.purpose} onChange={(event) => updateBarrier(id, { purpose: event.target.value as typeof barrier.purpose })} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="pedestrian-separation">Pedestrian separation</option><option value="machine-protection">Machine protection</option><option value="other">Other</option></select></Field>
       <Field id={`barrier-target-${id}`} label="Protected machine or exit"><select id={`barrier-target-${id}`} value={barrier.protectedTargetId ?? ''} onChange={(event) => updateBarrier(id, { protectedTargetId: event.target.value || undefined })} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="">No protected target</option><optgroup label="Machines">{machines.map((machine) => <option key={machine.id} value={machine.id}>{machine.name ?? machine.typeId}</option>)}</optgroup><optgroup label="Exits">{utilities.filter((utility) => utility.kind === 'exit').map((utility) => <option key={utility.id} value={utility.id}>Exit {utility.id.slice(0, 6)}</option>)}</optgroup></select></Field>
@@ -140,21 +141,29 @@ export function TruckLogisticsProperties({ id }: { id: string }) {
   </div>
 }
 
-function ParallelRouteCreator({ truckRoutes, initialRouteId, onCreate }: { truckRoutes: TruckRoute[]; initialRouteId?: string; onCreate: (truckRouteId: string, side: 'left' | 'right' | 'both', offsetMm: number, widthMm: number) => boolean }) {
+function ParallelRouteCreator({ truckRoutes, initialRouteId, onCreate }: { truckRoutes: TruckRoute[]; initialRouteId?: string; onCreate: (truckRouteId: string, side: 'left' | 'right' | 'both', offsetMm: number, widthMm: number, startDistanceMm: number, endDistanceMm: number) => boolean }) {
   const [routeId, setRouteId] = useState(initialRouteId ?? truckRoutes[0]?.id ?? '')
   const [side, setSide] = useState<'left' | 'right' | 'both'>('left')
   const [offsetMm, setOffsetMm] = useState(2000)
   const [widthMm, setWidthMm] = useState(1200)
+  const [startDistanceMm, setStartDistanceMm] = useState(0)
+  const [endDistanceMm, setEndDistanceMm] = useState(pathLength(truckRoutes.find((route) => route.id === (initialRouteId ?? truckRoutes[0]?.id))?.points ?? []))
   const [error, setError] = useState('')
   const selectedRouteId = truckRoutes.some((route) => route.id === routeId) ? routeId : truckRoutes[0]?.id ?? ''
+  const selectedRouteLength = pathLength(truckRoutes.find((route) => route.id === selectedRouteId)?.points ?? [])
   return <div className="space-y-2 rounded-md border p-2">
     <div className="text-xs font-medium">Create parallel pedestrian route</div>
     {truckRoutes.length === 0 ? <p className="text-xs text-muted-foreground">Create a forklift route first.</p> : <>
-      <Field id="parallel-source-route" label="Follow forklift route"><select id="parallel-source-route" value={selectedRouteId} onChange={(event) => setRouteId(event.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm">{truckRoutes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select></Field>
+      <Field id="parallel-source-route" label="Follow forklift route"><select id="parallel-source-route" value={selectedRouteId} onChange={(event) => { const nextId = event.target.value; setRouteId(nextId); setStartDistanceMm(0); setEndDistanceMm(pathLength(truckRoutes.find((route) => route.id === nextId)?.points ?? [])) }} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm">{truckRoutes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select></Field>
       <Field id="parallel-side" label="Side"><select id="parallel-side" value={side} onChange={(event) => setSide(event.target.value as 'left' | 'right' | 'both')} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="left">Left</option><option value="right">Right</option><option value="both">Both sides</option></select></Field>
       <NumberField id="parallel-create" name="offset" value={offsetMm} onCommit={setOffsetMm} />
       <NumberField id="parallel-create" name="usable-width" value={widthMm} onCommit={setWidthMm} />
-      <Button type="button" variant="outline" className="w-full" onClick={() => setError(onCreate(selectedRouteId, side, offsetMm, widthMm) ? '' : 'The route contains a sharp turn that cannot be offset cleanly.')}>Create parallel route</Button>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField id="parallel-create" name="coverage-start" value={startDistanceMm} max={selectedRouteLength} isValid={(value) => value < endDistanceMm} onCommit={setStartDistanceMm} />
+        <NumberField id="parallel-create" name="coverage-end" value={endDistanceMm} max={selectedRouteLength} isValid={(value) => value > startDistanceMm} onCommit={setEndDistanceMm} />
+      </div>
+      <p className="text-[11px] text-muted-foreground">Choose the section of the forklift route to cover. The safety separator follows the same section.</p>
+      <Button type="button" variant="outline" className="w-full" onClick={() => setError(onCreate(selectedRouteId, side, offsetMm, widthMm, startDistanceMm, endDistanceMm) ? '' : 'Check the selected range and ensure the parallel path and separator clear the walls.')}>Create parallel route</Button>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </>}
   </div>
@@ -162,11 +171,18 @@ function ParallelRouteCreator({ truckRoutes, initialRouteId, onCreate }: { truck
 
 function ParallelRouteSettings({ route, truckRoutes, onChange, onRemove }: { route: NonNullable<ReturnType<typeof usePlanner.getState>['pedestrianRoutes'][number]>; truckRoutes: TruckRoute[]; onChange: (parallel: NonNullable<typeof route.parallel>) => void; onRemove: () => void }) {
   const parallel = route.parallel!
+  const source = truckRoutes.find((truckRoute) => truckRoute.id === parallel.truckRouteId)
+  const length = pathLength(source?.points ?? [])
   return <div className="space-y-2 rounded-md border p-2">
     <div className="text-xs font-medium">Parallel route settings</div>
     <Field id={`parallel-source-${route.id}`} label="Follow forklift route"><select id={`parallel-source-${route.id}`} value={parallel.truckRouteId} onChange={(event) => onChange({ ...parallel, truckRouteId: event.target.value })} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm">{truckRoutes.map((truckRoute) => <option key={truckRoute.id} value={truckRoute.id}>{truckRoute.name}</option>)}</select></Field>
     <Field id={`parallel-side-${route.id}`} label="Side"><select id={`parallel-side-${route.id}`} value={parallel.side} onChange={(event) => onChange({ ...parallel, side: event.target.value as 'left' | 'right' })} className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"><option value="left">Left</option><option value="right">Right</option></select></Field>
     <NumberField id={route.id} name="offset" value={parallel.offsetMm} onCommit={(offsetMm) => onChange({ ...parallel, offsetMm })} />
+    <div className="grid grid-cols-2 gap-2">
+      <NumberField id={route.id} name="coverage-start" value={parallel.startDistanceMm ?? 0} max={length} isValid={(value) => value < (parallel.endDistanceMm ?? length)} onCommit={(startDistanceMm) => onChange({ ...parallel, startDistanceMm })} />
+      <NumberField id={route.id} name="coverage-end" value={parallel.endDistanceMm ?? length} max={length} isValid={(value) => value > (parallel.startDistanceMm ?? 0)} onCommit={(endDistanceMm) => onChange({ ...parallel, endDistanceMm })} />
+    </div>
+    <p className="text-[11px] text-muted-foreground">The pedestrian route and its generated safety separator cover this section only.</p>
     <Button type="button" variant="ghost" className="w-full" onClick={onRemove}>Make this a standalone route</Button>
   </div>
 }
@@ -176,11 +192,12 @@ function NameField({ id, name, onCommit, label = 'Name' }: { id: string; name: s
   return <Field id={fieldId} label={label}><CommitText id={fieldId} className="h-8" value={name} onCommit={onCommit} /></Field>
 }
 
-function NumberField({ id, name, value, onCommit, unit = 'm', min = 0 }: { id: string; name: string; value: number; onCommit: (value: number) => void; unit?: string; min?: number }) {
+function NumberField({ id, name, value, onCommit, unit = 'm', min = 0, max, isValid }: { id: string; name: string; value: number; onCommit: (value: number) => void; unit?: string; min?: number; max?: number; isValid?: (value: number) => boolean }) {
   const fieldId = `logistics-${id}-${name}`
   const displayed = unit === 'm' ? value / 1000 : value
   const step = unit === 'm' ? 0.1 : unit === 'kW' ? 0.1 : 1
-  return <Field id={fieldId} label={`${name.replaceAll('-', ' ')} (${unit})`}><CommitInput id={fieldId} className="h-8" value={displayed} min={min} step={step} onCommit={(next) => onCommit(unit === 'm' ? Math.round(next * 1000) : next)} isValid={(next) => Number.isFinite(next) && next >= min && (unit !== 'connections' || Number.isInteger(next))} /></Field>
+  const displayedMax = max === undefined ? undefined : unit === 'm' ? max / 1000 : max
+  return <Field id={fieldId} label={`${name.replaceAll('-', ' ')} (${unit})`}><CommitInput id={fieldId} className="h-8" value={displayed} min={min} max={displayedMax} step={step} onCommit={(next) => onCommit(unit === 'm' ? Math.round(next * 1000) : next)} isValid={(next) => Number.isFinite(next) && next >= min && (displayedMax === undefined || next <= displayedMax) && (unit !== 'connections' || Number.isInteger(next)) && (isValid?.(unit === 'm' ? next * 1000 : next) ?? true)} /></Field>
 }
 
 function OptionalNumberField({ id, name, value, onCommit, unit = 'm' }: { id: string; name: string; value: number | null; onCommit: (value: number | null) => void; unit?: string }) {

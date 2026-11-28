@@ -9,6 +9,7 @@ const EPSILON = 1e-6
 export const MIN_LOADING_BAY_SIZE_MM = 500
 export const LOADING_BAY_DRAW_MARGIN_MM = 5000
 export const MAX_LOADING_BAY_DOCK_GAP_MM = 2000
+export const DEFAULT_WAREHOUSE_DOOR_WIDTH_MM = 3000
 
 export interface LoadingBayConnection {
   bayPoint: Point
@@ -256,7 +257,7 @@ export function nearestLoadingBayForDoor(
   const opening: LoadingDock = {
     id: 'warehouse-door-preview',
     name: 'Warehouse door',
-    widthMm: 2200,
+    widthMm: DEFAULT_WAREHOUSE_DOOR_WIDTH_MM,
     heightMm: 2500,
     depthMm: 1,
     boundaryOffsetMm,

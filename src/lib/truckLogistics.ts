@@ -146,6 +146,34 @@ export function crossingPoints(truckRoute: TruckRoute, pedestrianRoute: Pedestri
   return intersections.filter((point, index) => intersections.findIndex((other) => distance(point, other) <= EPSILON) === index)
 }
 
+/** Reject pedestrian corridors that run inside a truck corridor instead of crossing it. */
+export function pedestrianRouteOverlapsTruckRoute(pedestrianRoute: PedestrianRoute, truckRoute: TruckRoute) {
+  const pedestrianHalfWidth = Math.max(0, pedestrianRoute.usableWidthMm) / 2
+  const truckHalfWidth = Math.max(0, truckRoute.usableWidthMm) / 2
+  for (const pedestrianSegment of segments(pedestrianRoute.points)) {
+    const px = pedestrianSegment.b.x - pedestrianSegment.a.x
+    const py = pedestrianSegment.b.y - pedestrianSegment.a.y
+    const pedestrianLength = Math.hypot(px, py)
+    if (pedestrianLength <= EPSILON) continue
+    for (const truckSegment of segments(truckRoute.points)) {
+      const tx = truckSegment.b.x - truckSegment.a.x
+      const ty = truckSegment.b.y - truckSegment.a.y
+      const truckLength = Math.hypot(tx, ty)
+      if (truckLength <= EPSILON) continue
+      const parallel = Math.abs((px * tx + py * ty) / (pedestrianLength * truckLength))
+      if (parallel < 0.985 || segmentDistance(pedestrianSegment, truckSegment) >= pedestrianHalfWidth + truckHalfWidth - EPSILON) continue
+
+      const ux = px / pedestrianLength
+      const uy = py / pedestrianLength
+      const truckStart = (truckSegment.a.x - pedestrianSegment.a.x) * ux + (truckSegment.a.y - pedestrianSegment.a.y) * uy
+      const truckEnd = (truckSegment.b.x - pedestrianSegment.a.x) * ux + (truckSegment.b.y - pedestrianSegment.a.y) * uy
+      const overlap = Math.min(pedestrianLength, Math.max(truckStart, truckEnd)) - Math.max(0, Math.min(truckStart, truckEnd))
+      if (overlap > Math.min(250, pedestrianLength / 2, truckLength / 2)) return true
+    }
+  }
+  return false
+}
+
 export function crossingPlacementAt(
   point: Point,
   truckRoutes: TruckRoute[],
@@ -261,6 +289,71 @@ export function parallelRoutePoints(points: Point[], side: 'left' | 'right', off
     return { x: Math.round(point.x + unit.x * scale), y: Math.round(point.y + unit.y * scale) }
   })
   return shifted.every((point): point is Point => point !== null) ? shifted : null
+}
+
+export function pathLength(points: Point[]) {
+  return segments(points).reduce((sum, segment) => sum + distance(segment.a, segment.b), 0)
+}
+
+function pointAtPathDistance(points: Point[], targetMm: number): Point | null {
+  if (points.length < 2 || !finitePoints(points)) return null
+  const total = pathLength(points)
+  if (total <= EPSILON) return null
+  let remaining = Math.max(0, Math.min(total, targetMm))
+  for (const segment of segments(points)) {
+    const length = distance(segment.a, segment.b)
+    if (length <= EPSILON) continue
+    if (remaining <= length + EPSILON) {
+      const t = Math.max(0, Math.min(1, remaining / length))
+      return { x: Math.round(segment.a.x + (segment.b.x - segment.a.x) * t), y: Math.round(segment.a.y + (segment.b.y - segment.a.y) * t) }
+    }
+    remaining -= length
+  }
+  return { ...points[points.length - 1] }
+}
+
+/** Offset only the selected distance interval along a truck route. */
+export function parallelRouteSectionPoints(
+  points: Point[],
+  side: 'left' | 'right',
+  offsetMm: number,
+  startDistanceMm = 0,
+  endDistanceMm = pathLength(points),
+): Point[] | null {
+  const total = pathLength(points)
+  if (!Number.isFinite(startDistanceMm) || !Number.isFinite(endDistanceMm) || total <= EPSILON) return null
+  const start = Math.max(0, Math.min(total, startDistanceMm))
+  const end = Math.max(0, Math.min(total, endDistanceMm))
+  if (end - start <= EPSILON) return null
+  const section: Point[] = []
+  const first = pointAtPathDistance(points, start)
+  const last = pointAtPathDistance(points, end)
+  if (!first || !last) return null
+  section.push(first)
+  let traveled = 0
+  for (let index = 1; index < points.length - 1; index++) {
+    traveled += distance(points[index - 1], points[index])
+    if (traveled > start + EPSILON && traveled < end - EPSILON) section.push(points[index])
+  }
+  section.push(last)
+  const distinct = section.filter((point, index) => index === 0 || distance(point, section[index - 1]) > EPSILON)
+  return distinct.length >= 2 ? parallelRoutePoints(distinct, side, offsetMm) : null
+}
+
+/** Whether a corridor-shaped path overlaps an internal wall's thickness. */
+export function pathOverlapsWalls(points: Point[], corridorWidthMm: number, walls: Wall[]) {
+  if (!Number.isFinite(corridorWidthMm) || corridorWidthMm < 0) return true
+  const halfWidth = corridorWidthMm / 2
+  return walls.some((wall) => segments(points).some((segment) =>
+    segmentDistance(segment, { a: wall.start, b: wall.end }) < halfWidth + Math.max(0, wall.thickness) / 2 - EPSILON,
+  ))
+}
+
+/** Whether a barrier segment or its thickness overlaps the outer factory wall. */
+export function pathOverlapsOuterWall(points: Point[], thicknessMm: number, floorplan: Floorplan) {
+  const outline = floorOutline(floorplan)
+  const edges = outline.map((point, index) => ({ a: point, b: outline[(index + 1) % outline.length] }))
+  return segments(points).some((segment) => edges.some((edge) => segmentDistance(segment, edge) < Math.max(0, thicknessMm) / 2 + EPSILON))
 }
 
 function issue(key: string, message: string, ids: string[]): TruckLogisticsIssue {
@@ -509,7 +602,10 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
     }
 
     const halfWidth = Math.max(0, route.usableWidthMm) / 2
-    if (layout.floorplan && !route.access && !routeWithinFloor(route.points, halfWidth, layout.floorplan)) {
+    const outerOutline = layout.floorplan ? floorOutline(layout.floorplan) : null
+    const entry = layout.floorplan ? boundaryEntryProblem(route, layout.floorplan, layout.loadingDocks ?? [], layout.utilities, layout.loadingBayDoors ?? [], 'truck') : null
+    const crossesOuterWall = Boolean(outerOutline && segments(route.points).some((segment) => outerOutline.some((point, index) => segmentIntersectionPoint(segment, { a: point, b: outerOutline[(index + 1) % outerOutline.length] }))))
+    if (layout.floorplan && !route.access && !routeWithinFloor(route.points, halfWidth, layout.floorplan) && !(crossesOuterWall && entry === null)) {
       issues.push(issue(`route-boundary:${route.id}`, `${route.name} and its usable width must stay inside the factory boundary.`, [route.id]))
     }
     const throughWalls = new Set<string>()
@@ -521,7 +617,6 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
       }
     }
     if (layout.floorplan) {
-      const entry = boundaryEntryProblem(route, layout.floorplan, layout.loadingDocks ?? [], layout.utilities, layout.loadingBayDoors ?? [], 'truck')
       if (entry === 'no-opening') issues.push(issue(`route-entry:${route.id}`, `${route.name} crosses the outer wall outside a loading dock or loading-bay door. Normal exits are pedestrian-only.`, [route.id]))
       if (entry === 'never-enters') issues.push(issue(`route-entry:${route.id}`, `${route.name} doesn't reach the factory. End it at a door or loading dock.`, [route.id]))
       if (route.access && accessRoadInside(route.points, layout.floorplan)) issues.push(issue(`route-inside:${route.id}`, `${route.name} runs inside the factory. Access roads stop at the outer wall; use a forklift route inside.`, [route.id]))
@@ -550,7 +645,7 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
     }
     if (pedestrianRoute.parallel) {
       const source = truckRouteById.get(pedestrianRoute.parallel.truckRouteId)
-      const expected = source && parallelRoutePoints(source.points, pedestrianRoute.parallel.side, pedestrianRoute.parallel.offsetMm)
+      const expected = source && parallelRouteSectionPoints(source.points, pedestrianRoute.parallel.side, pedestrianRoute.parallel.offsetMm, pedestrianRoute.parallel.startDistanceMm, pedestrianRoute.parallel.endDistanceMm)
       if (!source || !expected || expected.length !== pedestrianRoute.points.length || expected.some((point, index) => distance(point, pedestrianRoute.points[index]) > 1)) {
         issues.push(issue(`pedestrian-parallel:${pedestrianRoute.id}`, `${pedestrianRoute.name} is not a valid parallel offset from its selected forklift route.`, [pedestrianRoute.id, pedestrianRoute.parallel.truckRouteId]))
       }
@@ -650,6 +745,9 @@ export function findTruckLogisticsIssues(layout: TruckLogisticsLayout): TruckLog
 
   for (const truckRoute of layout.truckRoutes) {
     for (const pedestrianRoute of layout.pedestrianRoutes) {
+      if (pedestrianRouteOverlapsTruckRoute(pedestrianRoute, truckRoute)) {
+        issues.push(issue(`pedestrian-inside-truck-route:${truckRoute.id}:${pedestrianRoute.id}`, `${pedestrianRoute.name} runs inside ${truckRoute.name}; keep walking paths outside the truck corridor except at a crossing.`, [truckRoute.id, pedestrianRoute.id]))
+      }
       for (const point of crossingPoints(truckRoute, pedestrianRoute)) {
         const marked = layout.pedestrianCrossings.some((crossing) => crossing.truckRouteId === truckRoute.id &&
           (crossing.pedestrianRouteIds ?? [crossing.pedestrianRouteId]).includes(pedestrianRoute.id) && distance(point, crossing) <= CROSSING_MARK_TOLERANCE_MM)

@@ -31,8 +31,8 @@ import { conveyorRuns, snapConveyor, snapMachineToConveyor } from '@/lib/conveyo
 import { keepOnFloor } from '@/lib/placement'
 import { floorCorners } from '@/lib/floorShapes'
 import { DEFAULT_LOADING_DOCK_DEPTH_MM, DEFAULT_LOADING_DOCK_HEIGHT_MM, DEFAULT_LOADING_DOCK_WIDTH_MM, loadingDockBounds, loadingDockIssue, loadingDockPointAt, nearestLoadingDockPosition } from '@/lib/loadingDocks'
-import { LOADING_BAY_DRAW_MARGIN_MM, MIN_LOADING_BAY_SIZE_MM, loadingBayBounds, loadingBayCentroid, loadingBayContainsRect, loadingBayIssue, loadingBayWorldBounds, nearestLoadingBayForDoor } from '@/lib/loadingBays'
-import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, crossingPlacementAt, findTruckLogisticsIssues, forkliftFootprint, isValidLogisticsPolygon } from '@/lib/truckLogistics'
+import { DEFAULT_WAREHOUSE_DOOR_WIDTH_MM, LOADING_BAY_DRAW_MARGIN_MM, MIN_LOADING_BAY_SIZE_MM, loadingBayBounds, loadingBayCentroid, loadingBayContainsRect, loadingBayIssue, loadingBayWorldBounds, nearestLoadingBayForDoor } from '@/lib/loadingBays'
+import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, boundaryEntryProblem, crossingPlacementAt, findTruckLogisticsIssues, forkliftFootprint, isValidLogisticsPolygon, pathOverlapsOuterWall, pathOverlapsWalls, pedestrianRouteOverlapsTruckRoute, safetyBarrierBlocksLoadingDockApproach } from '@/lib/truckLogistics'
 import {
   bodyBox,
   bodyRect,
@@ -147,7 +147,10 @@ function PlacingHint({ error }: { error: string | null }) {
     )
   }
   if (placing.kind === 'logistics-path') {
-    return <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-foreground/90 px-3 py-1.5 text-xs text-background shadow">Drawing <span className="font-semibold">{placingName(placing)}</span> · Click vertices, press Enter to finish · Esc to cancel</div>
+    return <div className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md px-3 py-1.5 text-xs shadow ${error ? 'bg-destructive text-destructive-foreground' : 'bg-foreground/90 text-background'}`}>
+      Drawing <span className="font-semibold">{placingName(placing)}</span> · Click vertices, press Enter to finish · Esc to cancel
+      {error && <span className="ml-2">{error}</span>}
+    </div>
   }
   if (placing.kind === 'logistics-rectangle') {
     return <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-foreground/90 px-3 py-1.5 text-xs text-background shadow">Draw a forklift parking rectangle · Press and drag · Esc to cancel</div>
@@ -400,6 +403,29 @@ function FloorStage({
   ) ? null : pointer
   const rawActive = activeItem(placing, activePointer, drag, machines, forkliftInstances, availableTruckTypes, utilities, pillars, walls, loadingDocks, loadingBays, floorplan)
   const active = keepGhostOnFloor(rawActive, floorplan, loadingBays)
+  const logisticsPreviewInvalid = placing?.kind === 'logistics-path' && pointer !== null && (() => {
+    if (placing.logisticsKind === 'access-road') return false
+    const points = [...placing.points, pointer]
+    const width = placing.logisticsKind === 'truck-route' ? DEFAULT_FORKLIFT_ROUTE_WIDTH_MM
+      : placing.logisticsKind === 'pedestrian-route' ? DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM
+        : DEFAULT_BARRIER_THICKNESS_MM
+    if (pathOverlapsWalls(points, width, walls)) return true
+    if (placing.logisticsKind === 'barrier') {
+      return pathOverlapsOuterWall(points, DEFAULT_BARRIER_THICKNESS_MM, floorplan) || safetyBarrierBlocksLoadingDockApproach(points, DEFAULT_BARRIER_THICKNESS_MM, floorplan, loadingDocks)
+    }
+    if (placing.logisticsKind === 'pedestrian-route') {
+      const candidate = { id: GHOST_ID, name: 'Pedestrian route', points, usableWidthMm: width }
+      if (truckRoutes.some((route) => pedestrianRouteOverlapsTruckRoute(candidate, route))) return true
+    }
+    return boundaryEntryProblem(
+      { points, usableWidthMm: width },
+      floorplan,
+      placing.logisticsKind === 'truck-route' ? loadingDocks : [],
+      utilities,
+      loadingBayDoors,
+      placing.logisticsKind === 'truck-route' ? 'truck' : 'pedestrian',
+    ) !== null
+  })()
 
   // Juice: a click the moment the machine being placed snaps onto a conveyor or belt end
   // (the snapped ghost sits away from the cursor, or is turned to face the belt).
@@ -940,7 +966,7 @@ function FloorStage({
           interactive={!placing && !panningEnabled && !commentDraft}
         />
         {placing?.kind === 'logistics-path' && placing.points.length > 0 && pointer && (
-          <Line points={[...placing.points.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} stroke={placing.logisticsKind === 'access-road' ? ACCESS_ROAD_COLOUR : placing.logisticsKind === 'truck-route' ? '#e87924' : placing.logisticsKind === 'pedestrian-route' ? '#8b5cf6' : '#374151'} strokeWidth={(placing.logisticsKind === 'access-road' ? ACCESS_ROAD_WIDTH_MM : placing.logisticsKind === 'truck-route' ? DEFAULT_FORKLIFT_ROUTE_WIDTH_MM : placing.logisticsKind === 'pedestrian-route' ? DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM : DEFAULT_BARRIER_THICKNESS_MM) * SCALE} opacity={0.65} lineCap="round" lineJoin="round" dash={placing.logisticsKind === 'barrier' ? [10 / fit, 5 / fit] : undefined} listening={false} />
+          <Line points={[...placing.points.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} stroke={logisticsPreviewInvalid ? '#dc2626' : placing.logisticsKind === 'access-road' ? ACCESS_ROAD_COLOUR : placing.logisticsKind === 'truck-route' ? '#e87924' : placing.logisticsKind === 'pedestrian-route' ? '#8b5cf6' : '#374151'} strokeWidth={(placing.logisticsKind === 'access-road' ? ACCESS_ROAD_WIDTH_MM : placing.logisticsKind === 'truck-route' ? DEFAULT_FORKLIFT_ROUTE_WIDTH_MM : placing.logisticsKind === 'pedestrian-route' ? DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM : DEFAULT_BARRIER_THICKNESS_MM) * SCALE} opacity={logisticsPreviewInvalid ? 0.85 : 0.65} lineCap="round" lineJoin="round" dash={placing.logisticsKind === 'barrier' ? [10 / fit, 5 / fit] : undefined} listening={false} />
         )}
         {placing?.kind === 'logistics-rectangle' && placing.start && pointer && <ParkingRectangleGhost start={placing.start} end={pointer} fit={fit} />}
         {placing?.kind === 'barrier-clearance' && placing.outline.length > 0 && pointer && <Line points={[...placing.outline.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} closed={placing.outline.length >= 3} fill={placing.outline.length >= 3 ? '#dc262622' : undefined} stroke="#dc2626" strokeWidth={2 / fit} dash={[8 / fit, 5 / fit]} listening={false} />}
@@ -1376,8 +1402,16 @@ function useSelectionKeys(onPlacementError: (message: string) => void) {
       }
       if (s.placing?.kind === 'logistics-path' && e.key === 'Enter') {
         e.preventDefault()
-        if (!s.addLogisticsPath(s.placing.logisticsKind, s.placing.points) && s.placing.logisticsKind === 'barrier') {
-          onPlacementError('A safety barrier cannot block the clear approach in front of a loading dock.')
+        const kind = s.placing.logisticsKind
+        if (!s.addLogisticsPath(kind, s.placing.points)) {
+          onPlacementError(kind === 'barrier'
+            ? 'This safety barrier intersects a wall, the building boundary, or a loading-dock approach. Adjust its path and try again.'
+            : kind === 'pedestrian-route'
+              ? 'This pedestrian route intersects a wall, runs inside a truck route, or crosses the outer wall outside an exit or warehouse door. Adjust its path and try again.'
+              : kind === 'truck-route'
+                ? 'This truck route intersects a wall or crosses the outer wall outside a loading dock or warehouse door. Adjust its path and try again.'
+                : 'This access road could not be placed. Draw it from outside toward a loading dock or warehouse door.'
+          )
         }
         return
       }
@@ -1508,7 +1542,7 @@ function activeItem(
           id: GHOST_ID,
           name: `${bay.name} warehouse door`,
           loadingBayId: bay.id,
-          widthMm: 2200,
+          widthMm: DEFAULT_WAREHOUSE_DOOR_WIDTH_MM,
           heightMm: 2500,
           boundaryOffsetMm: position.offsetMm,
         },
