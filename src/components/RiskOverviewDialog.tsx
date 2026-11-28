@@ -26,7 +26,7 @@ export function RiskOverviewDialog({ open, onOpenChange }: { open: boolean; onOp
     truckTypes: s.truckTypes, utilities: s.utilities, parkingSpots: s.truckParkingSpots, serviceStations: s.truckServiceStations,
     truckRoutes: s.truckRoutes, pedestrianRoutes: s.pedestrianRoutes, pedestrianCrossings: s.pedestrianCrossings,
     safetyBarriers: s.safetyBarriers, machines: s.machines, pillars: s.pillars, walls: s.walls,
-    loadingBays: s.loadingBays, loadingDocks: s.loadingDocks, floorplan: s.floorplan,
+    loadingBays: s.loadingBays, loadingDocks: s.loadingDocks, loadingBayDoors: s.loadingBayDoors, floorplan: s.floorplan,
   }) : []), [open, s])
   const high = walkRows.filter((r) => r.severity === 'high').length
 

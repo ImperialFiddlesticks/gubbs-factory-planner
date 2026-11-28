@@ -6,6 +6,7 @@ const EPSILON = 1e-6
 export const DEFAULT_LOADING_DOCK_WIDTH_MM = 3000
 export const DEFAULT_LOADING_DOCK_HEIGHT_MM = 3000
 export const DEFAULT_LOADING_DOCK_DEPTH_MM = 1000
+export const DEFAULT_LOADING_DOCK_APPROACH_DEPTH_MM = 10_000
 
 type BoundarySegment = {
   start: Point
@@ -25,6 +26,23 @@ export interface LoadingDockPosition {
   point: Point
   offsetMm: number
   distanceMm: number
+}
+
+/** Outside-only truck manoeuvring space directly in front of a dock opening. */
+export function loadingDockApproachAreas(
+  floorplan: Pick<Floorplan, 'width' | 'depth' | 'outline'>,
+  docks: LoadingDock[],
+  depthMm = DEFAULT_LOADING_DOCK_APPROACH_DEPTH_MM,
+): Point[][] {
+  return docks.flatMap((dock) => loadingDockSpans(dock, floorplan).map((span) => {
+    const outward = { x: -span.inward.x, y: -span.inward.y }
+    return [
+      span.start,
+      span.end,
+      { x: span.end.x + outward.x * depthMm, y: span.end.y + outward.y * depthMm },
+      { x: span.start.x + outward.x * depthMm, y: span.start.y + outward.y * depthMm },
+    ]
+  }))
 }
 
 function boundary(floorplan: Pick<Floorplan, 'width' | 'depth' | 'outline'>) {

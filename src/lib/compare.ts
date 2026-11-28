@@ -41,7 +41,7 @@ export function projectFigures(p: Project): ProjectFigures {
   return {
     stations: p.machines.filter((m) => isStation(m.typeId)).length,
     stationTarget: p.setup.stationTarget,
-    warnings: findLayoutIssues(p.machines, p.utilities, p.floorplan, { pillars: p.pillars, walls: p.walls, zones: p.zones ?? [] }, p.truckServiceStations ?? [], p.truckTypes ?? []).length,
+    warnings: findLayoutIssues(p.machines, p.utilities, p.floorplan, { pillars: p.pillars, walls: p.walls, zones: p.zones ?? [] }, p.truckServiceStations ?? [], p.truckTypes ?? [], p.loadingBays ?? []).length,
     floorArea: floorArea / 1e6,
     floorUsed: floorArea > 0 ? bodies.reduce((sum, b) => sum + b.body.width * b.body.depth, 0) / floorArea : 0,
     longestWalk: walks.length && exits.length ? Math.max(...walks) : null,

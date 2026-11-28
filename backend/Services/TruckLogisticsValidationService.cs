@@ -17,6 +17,16 @@ public sealed class TruckLogisticsValidationService
         ArgumentNullException.ThrowIfNull(layout);
         var issues = new List<TruckLogisticsValidationIssue>();
         var trucks = layout.TruckTypes.ToDictionary(item => item.Id);
+        var perimeter = layout.FloorOutline.Count >= 3 ? Perimeter(layout.FloorOutline) : 0;
+        foreach (var door in layout.LoadingBayDoors)
+        {
+            if (!layout.LoadingBays.Any(bay => bay.Id == door.LoadingBayId)) Add(issues, door.Id, "LoadingBayId", "The loading-bay door must reference an existing loading bay.");
+            if (string.IsNullOrWhiteSpace(door.Name)) Add(issues, door.Id, "Name", "Name must not be empty or whitespace.");
+            if (!double.IsFinite(door.WidthMm) || door.WidthMm <= 0) Add(issues, door.Id, "WidthMm", "Opening width must be finite and greater than zero.");
+            if (!double.IsFinite(door.HeightMm) || door.HeightMm <= 0) Add(issues, door.Id, "HeightMm", "Opening height must be finite and greater than zero.");
+            if (perimeter <= Epsilon || !double.IsFinite(door.BoundaryOffsetMm) || door.BoundaryOffsetMm < 0 || door.BoundaryOffsetMm >= perimeter)
+                Add(issues, door.Id, "BoundaryOffsetMm", "The loading-bay door must be positioned on the floor boundary.");
+        }
 
         foreach (var spot in layout.ParkingSpots)
         {
@@ -167,8 +177,12 @@ public sealed class TruckLogisticsValidationService
                     Segments(route.Points).Any(segment => SegmentPolygonDistance(segment, keepClear) < halfWidth - Epsilon))
                     Add(issues, route.Id, "Points", $"The forklift route passes through the protected keep-clear area of '{barrier.Name}'.");
             }
-            if (layout.FloorOutline.Count >= 3 && !RouteInsideBoundary(route.Points, halfWidth, layout.FloorOutline))
-                Add(issues, route.Id, "Points", "The route clearance extends outside the factory boundary.");
+            if (layout.FloorOutline.Count >= 3)
+            {
+                var entry = BoundaryEntryProblem(route.Points, route.UsableWidthMm, layout, allowExits: false);
+                if (entry == "no-opening") Add(issues, route.Id, "Points", "The forklift route crosses the outer wall outside a loading dock or loading-bay door. Normal exits are pedestrian-only.");
+                if (route.Access && entry == "never-enters") Add(issues, route.Id, "Points", "The access road must reach the factory through a loading dock or loading-bay door.");
+            }
         }
 
         foreach (var route in layout.PedestrianRoutes)
@@ -176,6 +190,15 @@ public sealed class TruckLogisticsValidationService
             if (string.IsNullOrWhiteSpace(route.Name)) Add(issues, route.Id, "Name", "Name must not be empty or whitespace.");
             if (!ValidPath(route.Points, 2)) Add(issues, route.Id, "Points", "A pedestrian route needs at least two finite path points.");
             Positive(issues, route.Id, "UsableWidthMm", route.UsableWidthMm);
+            if (ValidPath(route.Points, 2))
+            {
+                var halfWidth = Math.Max(0, route.UsableWidthMm) / 2;
+                foreach (var wall in layout.Walls)
+                    if (Segments(route.Points).Any(segment => SegmentDistance(segment, new Segment(wall.Start, wall.End)) < halfWidth + Math.Max(0, wall.ThicknessMm) / 2 - Epsilon))
+                        Add(issues, route.Id, "Points", $"The pedestrian route passes through or too close to wall '{wall.Id}'.");
+                if (layout.FloorOutline.Count >= 3 && BoundaryEntryProblem(route.Points, route.UsableWidthMm, layout, allowExits: true) == "no-opening")
+                    Add(issues, route.Id, "Points", "The pedestrian route crosses the outer wall outside an exit or loading-bay door.");
+            }
             if (route.Parallel is { } parallel)
             {
                 var source = layout.TruckRoutes.FirstOrDefault(item => item.Id == parallel.TruckRouteId);
@@ -189,6 +212,14 @@ public sealed class TruckLogisticsValidationService
             if (string.IsNullOrWhiteSpace(barrier.Name)) Add(issues, barrier.Id, "Name", "Name must not be empty or whitespace.");
             if (!ValidPath(barrier.Points, 2)) Add(issues, barrier.Id, "Points", "A safety barrier needs at least two finite path points.");
             if (!double.IsFinite(barrier.ThicknessMm) || barrier.ThicknessMm <= 0) Add(issues, barrier.Id, "ThicknessMm", "Thickness must be finite and greater than zero.");
+            if (ValidPath(barrier.Points, 2) && double.IsFinite(barrier.ThicknessMm) && barrier.ThicknessMm > 0)
+            {
+                foreach (var wall in layout.Walls)
+                    if (Segments(barrier.Points).Any(segment => SegmentDistance(segment, new Segment(wall.Start, wall.End)) < barrier.ThicknessMm / 2 + Math.Max(0, wall.ThicknessMm) / 2 - Epsilon))
+                        Add(issues, barrier.Id, "Points", $"The safety barrier passes through or overlaps wall '{wall.Id}'.");
+                if (layout.FloorOutline.Count >= 3 && Segments(barrier.Points).Any(segment => Segments(layout.FloorOutline.Append(layout.FloorOutline[0]).ToList()).Any(edge => SegmentDistance(segment, new Segment(edge.A, edge.B)) < barrier.ThicknessMm / 2 - Epsilon)))
+                    Add(issues, barrier.Id, "Points", "The safety barrier crosses the factory's outer wall.");
+            }
             if (barrier.ProtectedTargetId is Guid targetId)
             {
                 var targetMachine = layout.Machines.FirstOrDefault(machine => machine.Id == targetId);
@@ -309,6 +340,73 @@ public sealed class TruckLogisticsValidationService
                 Math.Abs(wall.End.Xmm - wall.Start.Xmm) + thickness, Math.Abs(wall.End.Ymm - wall.Start.Ymm) + thickness, wall.Id, "wall"));
         }
         return result;
+    }
+
+    private static string? BoundaryEntryProblem(IReadOnlyList<TruckLogisticsPoint> path, double routeWidth, TruckLogisticsLayout layout, bool allowExits)
+    {
+        var boundary = layout.FloorOutline;
+        var edges = Segments(boundary.Append(boundary[0]).ToList());
+        var perimeter = Perimeter(boundary);
+        var crossings = 0;
+        foreach (var pathSegment in Segments(path))
+        foreach (var edge in edges)
+        {
+            var point = IntersectionPoint(pathSegment, edge);
+            if (point is null) continue;
+            crossings++;
+            var offset = BoundaryOffset(point, boundary);
+            var atDock = !allowExits && layout.LoadingDocks.Any(dock => OpeningFits(offset, dock.BoundaryOffsetMm, dock.WidthMm, routeWidth, perimeter));
+            var atBayDoor = layout.LoadingBayDoors.Any(door => layout.LoadingBays.Any(bay => bay.Id == door.LoadingBayId) && OpeningFits(offset, door.BoundaryOffsetMm, door.WidthMm, routeWidth, perimeter));
+            var halfWidth = Math.Max(0, routeWidth) / 2;
+            var atExit = allowExits && layout.Utilities.Any(utility => utility.Kind == "exit" && Distance(point, new TruckLogisticsPoint(utility.Xmm, utility.Ymm)) <= Math.Max(0, 600 - halfWidth));
+            if (!(atDock || atBayDoor || atExit)) return "no-opening";
+        }
+        return crossings == 0 ? "never-enters" : null;
+    }
+
+    private static bool OpeningFits(double crossingOffset, double openingOffset, double openingWidth, double routeWidth, double perimeter)
+    {
+        if (!double.IsFinite(openingWidth) || openingWidth < routeWidth || perimeter <= Epsilon) return false;
+        var difference = Math.Abs(crossingOffset - openingOffset) % perimeter;
+        difference = Math.Min(difference, perimeter - difference);
+        return difference <= (openingWidth - routeWidth) / 2 + 1;
+    }
+
+    private static double Perimeter(IReadOnlyList<TruckLogisticsPoint> outline) =>
+        Segments(outline.Append(outline[0]).ToList()).Sum(segment => Distance(segment.A, segment.B));
+
+    private static double BoundaryOffset(TruckLogisticsPoint point, IReadOnlyList<TruckLogisticsPoint> outline)
+    {
+        var offset = 0d;
+        var nearestOffset = 0d;
+        var nearestDistance = double.PositiveInfinity;
+        foreach (var edge in Segments(outline.Append(outline[0]).ToList()))
+        {
+            var dx = edge.B.Xmm - edge.A.Xmm;
+            var dy = edge.B.Ymm - edge.A.Ymm;
+            var length = Math.Sqrt(dx * dx + dy * dy);
+            var t = length <= Epsilon ? 0 : Math.Clamp(((point.Xmm - edge.A.Xmm) * dx + (point.Ymm - edge.A.Ymm) * dy) / (length * length), 0, 1);
+            var projected = new TruckLogisticsPoint(edge.A.Xmm + t * dx, edge.A.Ymm + t * dy);
+            var distance = Distance(point, projected);
+            if (distance < nearestDistance) { nearestDistance = distance; nearestOffset = offset + t * length; }
+            offset += length;
+        }
+        return nearestOffset;
+    }
+
+    private static TruckLogisticsPoint? IntersectionPoint(Segment first, Segment second)
+    {
+        var dx1 = first.B.Xmm - first.A.Xmm;
+        var dy1 = first.B.Ymm - first.A.Ymm;
+        var dx2 = second.B.Xmm - second.A.Xmm;
+        var dy2 = second.B.Ymm - second.A.Ymm;
+        var divisor = dx1 * dy2 - dy1 * dx2;
+        if (Math.Abs(divisor) <= Epsilon) return null;
+        var t = ((second.A.Xmm - first.A.Xmm) * dy2 - (second.A.Ymm - first.A.Ymm) * dx2) / divisor;
+        var u = ((second.A.Xmm - first.A.Xmm) * dy1 - (second.A.Ymm - first.A.Ymm) * dx1) / divisor;
+        return t < -Epsilon || t > 1 + Epsilon || u < -Epsilon || u > 1 + Epsilon
+            ? null
+            : new TruckLogisticsPoint(first.A.Xmm + t * dx1, first.A.Ymm + t * dy1);
     }
 
     private static bool RouteInsideBoundary(IReadOnlyList<TruckLogisticsPoint> path, double clearance, IReadOnlyList<TruckLogisticsPoint> boundary)

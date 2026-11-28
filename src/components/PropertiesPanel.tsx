@@ -27,7 +27,7 @@ import { findTruckLogisticsIssues } from '@/lib/truckLogistics'
 import { commentTargetName, formatCommentTime } from '@/lib/comments'
 import { machineAutoName, machineName } from '@/lib/machineLabels'
 import { usePlanner } from '@/store'
-import type { LoadingBay, LoadingDock, MachineInstance, Pillar, Utility, Wall, Zone, ZoneKind } from '@/types'
+import type { LoadingBay, LoadingBayDoor, LoadingDock, MachineInstance, Pillar, Utility, Wall, Zone, ZoneKind } from '@/types'
 
 export function PropertiesPanel({
   showFactoryProperties,
@@ -57,6 +57,7 @@ export function PropertiesPanel({
   const pedestrianCrossings = usePlanner((s) => s.pedestrianCrossings)
   const safetyBarriers = usePlanner((s) => s.safetyBarriers)
   const loadingBays = usePlanner((s) => s.loadingBays)
+  const loadingBayDoors = usePlanner((s) => s.loadingBayDoors)
   const loadingDocks = usePlanner((s) => s.loadingDocks)
   const selectedCount = usePlanner((s) => s.selectedIds.length)
   const selectedMachine = usePlanner((s) =>
@@ -69,10 +70,10 @@ export function PropertiesPanel({
     details.open = true
     details.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [layoutChecksRequest, collapsed])
-  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan])
+  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, loadingBayDoors, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, loadingBayDoors, floorplan])
   const issues = useMemo(
-    () => (floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes) : []),
-    [machines, utilities, floorplan, pillars, walls, zones, serviceStations, truckTypes],
+    () => (floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes, loadingBays) : []),
+    [machines, utilities, floorplan, pillars, walls, zones, serviceStations, truckTypes, loadingBays],
   )
   const discussionAndLayout = (
     <>
@@ -386,9 +387,10 @@ function Selection() {
   const zone = usePlanner((s) => s.zones.find((z) => z.id === s.selectedId))
   const loadingDock = usePlanner((s) => s.loadingDocks.find((dock) => dock.id === s.selectedId))
   const loadingBay = usePlanner((s) => s.loadingBays.find((bay) => bay.id === s.selectedId))
+  const loadingBayDoor = usePlanner((s) => s.loadingBayDoors.find((door) => door.id === s.selectedId))
   const logisticsSelectedId = usePlanner((s) => {
     const id = s.selectedId
-    return id && [...s.truckTypes, ...s.forkliftInstances, ...s.truckParkingSpots, ...s.truckServiceStations, ...s.truckRoutes, ...s.pedestrianRoutes, ...s.pedestrianCrossings, ...s.safetyBarriers].some((item) => item.id === id) ? id : null
+    return id && [...s.truckTypes, ...s.forkliftInstances, ...s.truckParkingSpots, ...s.truckServiceStations, ...s.truckRoutes, ...s.pedestrianRoutes, ...s.pedestrianCrossings, ...s.safetyBarriers, ...s.loadingBayDoors].some((item) => item.id === id) ? id : null
   })
   const count = usePlanner((s) => s.selectedIds.length)
   const floorplan = usePlanner((s) => s.floorplan)
@@ -407,6 +409,7 @@ function Selection() {
   if (zone) return <ZoneProperties key={zone.id} zone={zone} />
   if (loadingDock) return <LoadingDockProperties key={loadingDock.id} dock={loadingDock} />
   if (loadingBay) return <LoadingBayProperties key={loadingBay.id} bay={loadingBay} />
+  if (loadingBayDoor) return <LoadingBayDoorProperties key={loadingBayDoor.id} door={loadingBayDoor} />
   if (logisticsSelectedId) return <TruckLogisticsProperties key={logisticsSelectedId} id={logisticsSelectedId} />
   return (
     <div className="space-y-3">
@@ -696,6 +699,9 @@ function LoadingBayProperties({ bay }: { bay: LoadingBay }) {
   const bays = usePlanner((s) => s.loadingBays)
   const update = usePlanner((s) => s.updateLoadingBay)
   const remove = usePlanner((s) => s.removeItems)
+  const startPlacingDoor = usePlanner((s) => s.startPlacingLoadingBayDoor)
+  const allDoors = usePlanner((s) => s.loadingBayDoors)
+  const doors = useMemo(() => allDoors.filter((door) => door.loadingBayId === bay.id), [allDoors, bay.id])
   if (!floorplan) return null
 
   const issue = loadingBayIssue(bay, floorplan, docks, bays)
@@ -711,6 +717,15 @@ function LoadingBayProperties({ bay }: { bay: LoadingBay }) {
       <Field id="loading-bay-name" label="Name">
         <CommitText id="loading-bay-name" className="h-8" value={bay.name} onCommit={(name) => update(bay.id, { name: name.trim() || bay.name })} />
       </Field>
+      <div className="rounded-md border p-3">
+        <div className="text-sm font-medium">Warehouse doors</div>
+        <p className="mt-1 text-xs text-muted-foreground">Place adjustable wall openings for moving goods between this bay and the factory.</p>
+        <div className="mt-2 space-y-1">
+          {doors.length === 0 && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">This loading bay has no warehouse door connected yet. You can keep planning and add one later.</p>}
+          {doors.map((door) => <button key={door.id} type="button" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => usePlanner.getState().select(door.id)}>{door.name} · {(door.widthMm / 1000).toFixed(1)} m wide</button>)}
+          <Button type="button" variant="outline" size="sm" className="mt-2 w-full" onClick={startPlacingDoor}>Place warehouse door</Button>
+        </div>
+      </div>
       <Field id="loading-bay-dock" label="Connected loading dock (optional)">
         <select
           id="loading-bay-dock"
@@ -756,6 +771,24 @@ function LoadingBayProperties({ bay }: { bay: LoadingBay }) {
       <Button variant="ghost" className="w-full text-muted-foreground hover:text-destructive" onClick={() => remove([bay.id])}>
         Delete loading bay
       </Button>
+    </div>
+  )
+}
+
+function LoadingBayDoorProperties({ door }: { door: LoadingBayDoor }) {
+  const update = usePlanner((s) => s.updateLoadingBayDoor)
+  const remove = usePlanner((s) => s.removeItems)
+  const bay = usePlanner((s) => s.loadingBays.find((item) => item.id === door.loadingBayId))
+  const floorplan = usePlanner((s) => s.floorplan)
+  return (
+    <div className="space-y-3">
+      <div><div className="text-sm font-semibold">{door.name}</div><div className="text-xs text-muted-foreground">Warehouse door · pallet transfer access</div></div>
+      <Field id="loading-bay-door-name" label="Name"><CommitText id="loading-bay-door-name" className="h-8" value={door.name} onCommit={(name) => update(door.id, { name: name.trim() || door.name })} /></Field>
+      <Field id="loading-bay-door-width" label="Opening width (m)"><CommitInput id="loading-bay-door-width" className="h-8" step={0.1} value={door.widthMm / 1000} isValid={(value) => Number.isFinite(value) && value > 0} onCommit={(value) => update(door.id, { widthMm: Math.round(value * 1000) })} /></Field>
+      <Field id="loading-bay-door-height" label="Opening height (m)"><CommitInput id="loading-bay-door-height" className="h-8" step={0.1} value={door.heightMm / 1000} isValid={(value) => Number.isFinite(value) && value > 0} onCommit={(value) => update(door.id, { heightMm: Math.round(value * 1000) })} /></Field>
+      {floorplan && <Field id="loading-bay-door-offset" label="Position along hall perimeter (m)"><CommitInput id="loading-bay-door-offset" className="h-8" step={0.1} value={door.boundaryOffsetMm / 1000} isValid={(value) => Number.isFinite(value) && value >= 0} onCommit={(value) => update(door.id, { boundaryOffsetMm: Math.round(value * 1000) })} /></Field>}
+      <p className="text-[11px] text-muted-foreground">Connected bay: {bay?.name ?? 'missing bay'}. Position starts at the first hall-outline point and follows its perimeter.</p>
+      <Button variant="ghost" className="w-full text-muted-foreground hover:text-destructive" onClick={() => remove([door.id])}>Delete warehouse door</Button>
     </div>
   )
 }

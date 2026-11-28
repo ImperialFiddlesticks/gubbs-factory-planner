@@ -1,5 +1,7 @@
+import { rectCorners, type Rect } from '@/lib/geometry'
 import type { Floorplan, LoadingBay, LoadingDock, Point } from '@/types'
 import { floorCorners } from '@/lib/floorShapes'
+import { loadingDockApproachAreas } from '@/lib/loadingDocks'
 import { loadingDockSpans } from '@/lib/loadingDocks'
 
 const EPSILON = 1e-6
@@ -74,6 +76,22 @@ function pointInPolygon(point: Point, polygon: Point[], includeBoundary = true) 
   return inside
 }
 
+/** True only when the complete rectangular equipment footprint lies inside the outdoor bay. */
+export function loadingBayContainsRect(bay: Pick<LoadingBay, 'outline'>, rect: Rect) {
+  const corners = rectCorners(rect)
+  if (!corners.every((point) => pointInPolygon(point, bay.outline))) return false
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % corners.length]
+    for (let j = 0; j < bay.outline.length; j++) {
+      const c = bay.outline[j]
+      const d = bay.outline[(j + 1) % bay.outline.length]
+      if (segmentsIntersect(a, b, c, d) && !pointOnSegment(a, c, d) && !pointOnSegment(b, c, d)) return false
+    }
+  }
+  return true
+}
+
 function properIntersection(a: Point, b: Point, c: Point, d: Point) {
   return orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0
 }
@@ -132,6 +150,10 @@ export function loadingBayIssue(
 
   if (polygonsOverlap(bay.outline, floorCorners(floorplan))) {
     return 'Loading bays must be placed outside the hall.'
+  }
+
+  if (loadingDockApproachAreas(floorplan, docks).some((approach) => polygonsOverlap(bay.outline, approach))) {
+    return 'A loading bay cannot block the clear truck approach in front of a loading dock.'
   }
 
   if (bay.loadingDockId) {
@@ -223,6 +245,27 @@ export function loadingBayConnection(
   }
 
   return nearest
+}
+
+/** Pick the bay whose outline is closest to a proposed hall-wall door opening. */
+export function nearestLoadingBayForDoor(
+  bays: LoadingBay[],
+  boundaryOffsetMm: number,
+  floorplan: Pick<Floorplan, 'width' | 'depth' | 'outline'>,
+): LoadingBay | null {
+  const opening: LoadingDock = {
+    id: 'warehouse-door-preview',
+    name: 'Warehouse door',
+    widthMm: 2200,
+    heightMm: 2500,
+    depthMm: 1,
+    boundaryOffsetMm,
+    flowDirection: 'two-way',
+  }
+  return bays
+    .map((bay) => ({ bay, distanceMm: loadingBayConnection(bay, opening, floorplan)?.distanceMm ?? Number.POSITIVE_INFINITY }))
+    .filter((candidate) => Number.isFinite(candidate.distanceMm))
+    .sort((a, b) => a.distanceMm - b.distanceMm)[0]?.bay ?? null
 }
 
 export function loadingBayCentroid(bay: Pick<LoadingBay, 'outline'>): Point {

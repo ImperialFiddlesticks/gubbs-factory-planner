@@ -183,6 +183,16 @@ export interface LoadingBay {
   outline: Point[]
 }
 
+/** A separate factory-wall opening that connects an outdoor loading bay to the hall. */
+export interface LoadingBayDoor {
+  id: string
+  name: string
+  loadingBayId: string
+  widthMm: number
+  heightMm: number
+  boundaryOffsetMm: number
+}
+
 export type TruckEnergyType = 'electric' | 'combustion' | 'other'
 export type ForkliftCategory = 'pallet-truck' | 'stacker' | 'reach-truck' | 'counterbalance-forklift'
 export type TruckServiceKind = 'charging' | 'battery-watering'
@@ -430,6 +440,15 @@ export const LoadingBaySchema = z.object({
   loadingDockId: z.string().nullable().optional(),
   outline: z.array(PointSchema).min(3),
 }) satisfies z.ZodType<LoadingBay>
+
+export const LoadingBayDoorSchema = z.object({
+  id: z.string(),
+  name: z.string().trim().min(1),
+  loadingBayId: z.string(),
+  widthMm: z.number().finite().positive(),
+  heightMm: z.number().finite().positive(),
+  boundaryOffsetMm: z.number().finite().nonnegative(),
+}) satisfies z.ZodType<LoadingBayDoor>
 
 const IdListSchema = z.array(z.string())
 

@@ -53,6 +53,7 @@ public sealed class TruckRoute
     public double UsableWidthMm { get; set; }
     public List<Guid> AllowedTruckTypeIds { get; set; } = [];
     public string Direction { get; set; } = "two-way";
+    public bool Access { get; set; }
 }
 
 public sealed class PedestrianRoute
@@ -116,6 +117,8 @@ public sealed class TruckLogisticsLayout
     public IReadOnlyList<Pillar> Pillars { get; init; } = [];
     public IReadOnlyList<Wall> Walls { get; init; } = [];
     public IReadOnlyList<LoadingBay> LoadingBays { get; init; } = [];
+    public IReadOnlyList<LoadingBayDoor> LoadingBayDoors { get; init; } = [];
+    public IReadOnlyList<LoadingDock> LoadingDocks { get; init; } = [];
     public IReadOnlyList<TruckLogisticsPoint> FloorOutline { get; init; } = [];
 }
 

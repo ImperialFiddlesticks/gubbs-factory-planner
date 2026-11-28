@@ -24,13 +24,14 @@ export function GoalCounter(actions: SafetyActions) {
   const pillars = usePlanner((s) => s.pillars)
   const walls = usePlanner((s) => s.walls)
   const zones = usePlanner((s) => s.zones)
+  const loadingBays = usePlanner((s) => s.loadingBays)
   const serviceStations = usePlanner((s) => s.truckServiceStations)
   const truckTypes = usePlanner((s) => s.truckTypes)
   const target = usePlanner((s) => s.setup.stationTarget)
 
   // Conveyor pieces and storage (cabinets, shelves, pallets) aren't stations themselves.
   const placed = machines.filter((m) => isStation(m.typeId)).length
-  const issues = floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes) : []
+  const issues = floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes, loadingBays) : []
   const warnings = issues.length
   const reached = placed >= target && warnings === 0
 

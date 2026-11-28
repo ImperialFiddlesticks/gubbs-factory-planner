@@ -1,6 +1,6 @@
 import { create, type StateCreator } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { getMachineType } from '@/data/catalog'
+import { getMachineType, machineTypeFor } from '@/data/catalog'
 import type { EquipmentCategoryId } from '@/data/categories'
 import { DEFAULT_CONVEYOR_LENGTH } from '@/data/conveyors'
 import { DEFAULT_FACTORY_HEIGHT_MM } from '@/data/defaults'
@@ -14,14 +14,14 @@ import { DEFAULT_PILLAR_SIZE, DEFAULT_WALL_THICKNESS } from '@/data/structures'
 import { UTILITY_KINDS } from '@/data/utilities'
 import { autosave } from '@/lib/autosave'
 import { resizedBeltCentre } from '@/lib/conveyors'
-import { snapToWall, straightenWall } from '@/lib/geometry'
+import { bodyRect, rectCorners, snapToWall, straightenWall } from '@/lib/geometry'
 
 /** Default lane width for an access road from outside (lorry lane), mm. */
 export const ACCESS_ROAD_WIDTH_MM = 3500
-import type { Floorplan, ForkliftInstance, LayoutComment, LoadingBay, LoadingDock, MachineInstance, PedestrianCrossing, PedestrianRoute, Pillar, Point, Rotation, SafetyBarrier, TruckParkingSpot, TruckRoute, TruckServiceKind, TruckServiceStation, TruckType, Utility, UtilityKind, Wall, Zone, ZoneKind } from '@/types'
-import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, GENERATED_BARRIER_CLEARANCE_MM, clipAccessRoad, crossingPlacementAt, distanceAlongPath, parallelRoutePoints } from '@/lib/truckLogistics'
+import type { Floorplan, ForkliftInstance, LayoutComment, LoadingBay, LoadingBayDoor, LoadingDock, MachineInstance, PedestrianCrossing, PedestrianRoute, Pillar, Point, Rotation, SafetyBarrier, TruckParkingSpot, TruckRoute, TruckServiceKind, TruckServiceStation, TruckType, Utility, UtilityKind, Wall, Zone, ZoneKind } from '@/types'
+import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, GENERATED_BARRIER_CLEARANCE_MM, blocksLoadingDockApproach, clipAccessRoad, crossingPlacementAt, distanceAlongPath, forkliftFootprint, parallelRoutePoints, pointBlocksLoadingDockApproach, safetyBarrierBlocksLoadingDockApproach } from '@/lib/truckLogistics'
 import { DEFAULT_LOADING_DOCK_DEPTH_MM, DEFAULT_LOADING_DOCK_HEIGHT_MM, DEFAULT_LOADING_DOCK_WIDTH_MM, loadingDockIssue, loadingDockPerimeter, loadingDockPointAt, nearestLoadingDockPosition } from '@/lib/loadingDocks'
-import { loadingBayIssue } from '@/lib/loadingBays'
+import { loadingBayIssue, nearestLoadingBayForDoor } from '@/lib/loadingBays'
 
 export type NewFloorplanInput = Omit<Floorplan, 'id'>
 
@@ -37,6 +37,7 @@ export type Placing =
   | { kind: 'wall'; start: Point | null }
   | { kind: 'loadingDock' }
   | { kind: 'loadingBay'; loadingDockId?: string; drawMode: 'rectangle' | 'polygon'; start: Point | null; outline: Point[] }
+  | { kind: 'loadingBayDoor' }
   | { kind: 'logistics-rectangle'; logisticsKind: 'parking'; start: Point | null }
   | { kind: 'logistics-path'; logisticsKind: 'truck-route' | 'access-road' | 'pedestrian-route' | 'barrier'; points: Point[] }
   | { kind: 'logistics-point'; logisticsKind: 'charging' | 'battery-watering' | 'crossing' }
@@ -88,6 +89,7 @@ export interface Project {
   loadingDocks?: LoadingDock[]
   /** Missing in projects saved before loading bays existed. */
   loadingBays?: LoadingBay[]
+  loadingBayDoors?: LoadingBayDoor[]
   truckTypes?: TruckType[]
   forkliftInstances?: ForkliftInstance[]
   truckParkingSpots?: TruckParkingSpot[]
@@ -139,6 +141,7 @@ export interface PlannerState {
   zones: Zone[]
   loadingDocks: LoadingDock[]
   loadingBays: LoadingBay[]
+  loadingBayDoors: LoadingBayDoor[]
   truckTypes: TruckType[]
   forkliftInstances: ForkliftInstance[]
   truckParkingSpots: TruckParkingSpot[]
@@ -215,7 +218,10 @@ export interface PlannerState {
   updateLoadingDock: (id: string, patch: Partial<Pick<LoadingDock, 'name' | 'widthMm' | 'heightMm' | 'depthMm' | 'boundaryOffsetMm' | 'flowDirection'>>) => void
   removeLoadingDock: (id: string) => void
   addLoadingBay: (loadingDockId: string | undefined, outline: Point[]) => boolean
+  addLoadingBayDoor: (boundaryOffsetMm: number) => boolean
+  updateLoadingBayDoor: (id: string, patch: Partial<Pick<LoadingBayDoor, 'name' | 'widthMm' | 'heightMm' | 'boundaryOffsetMm'>>) => void
   startPlacingLoadingBay: (loadingDockId?: string, drawMode?: 'rectangle' | 'polygon') => void
+  startPlacingLoadingBayDoor: () => void
   setLoadingBayStart: (start: Point | null) => void
   setLoadingBayPoints: (outline: Point[]) => void
   updateLoadingBay: (id: string, patch: Partial<Pick<LoadingBay, 'name' | 'loadingDockId' | 'outline'>>) => void
@@ -330,6 +336,12 @@ function placeUtility(kind: UtilityKind, x: number, y: number, floorplan: Floorp
   return { x: Math.round(p.x), y: Math.round(p.y) }
 }
 
+function openingsOverlap(offsetA: number, widthA: number, offsetB: number, widthB: number, perimeter: number) {
+  if (perimeter <= 0) return true
+  const delta = Math.abs(offsetA - offsetB) % perimeter
+  return Math.min(delta, perimeter - delta) < (widthA + widthB) / 2
+}
+
 /** The open project as a saved project (null when no floor is open). */
 export function currentProject(s: PlannerState): Project | null {
   if (!s.floorplan) return null
@@ -342,6 +354,7 @@ export function currentProject(s: PlannerState): Project | null {
     zones: s.zones,
     loadingDocks: s.loadingDocks,
     loadingBays: s.loadingBays,
+    loadingBayDoors: s.loadingBayDoors,
     truckTypes: s.truckTypes,
     forkliftInstances: s.forkliftInstances,
     truckParkingSpots: s.truckParkingSpots,
@@ -372,6 +385,7 @@ function opened(p: Project): Partial<PlannerState> {
     zones: p.zones ?? [],
     loadingDocks: p.loadingDocks ?? [],
     loadingBays: p.loadingBays ?? [],
+    loadingBayDoors: p.loadingBayDoors ?? [],
     truckTypes: p.truckTypes ?? [],
     forkliftInstances: p.forkliftInstances ?? [],
     truckParkingSpots: p.truckParkingSpots ?? [],
@@ -415,6 +429,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
   zones: [],
   loadingDocks: [],
   loadingBays: [],
+  loadingBayDoors: [],
   truckTypes: [],
   forkliftInstances: [],
   truckParkingSpots: [],
@@ -446,6 +461,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
       zones: [],
       loadingDocks: [],
       loadingBays: [],
+      loadingBayDoors: [],
       truckTypes: [],
       forkliftInstances: [],
       truckParkingSpots: [],
@@ -530,6 +546,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
         zones: [],
         loadingDocks: [],
         loadingBays: [],
+        loadingBayDoors: [],
         truckTypes: [],
         forkliftInstances: [],
         truckParkingSpots: [],
@@ -574,6 +591,9 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
           ? s.loadingDocks.map((dock) => ({ ...dock, boundaryOffsetMm: dock.boundaryOffsetMm * newPerimeter / oldPerimeter }))
           : s.loadingDocks,
         loadingBays,
+        loadingBayDoors: oldPerimeter > 0
+          ? s.loadingBayDoors.map((door) => ({ ...door, boundaryOffsetMm: door.boundaryOffsetMm * newPerimeter / oldPerimeter }))
+          : s.loadingBayDoors,
         // The walls moved, so keep exits on them.
         utilities: s.utilities.map((u) =>
           u.kind === 'exit' ? { ...u, ...placeUtility(u.kind, u.x, u.y, floorplan) } : u,
@@ -812,6 +832,36 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     return true
   },
 
+  addLoadingBayDoor: (boundaryOffsetMm) => {
+    const s = get()
+    if (!s.floorplan) return false
+    const bay = nearestLoadingBayForDoor(s.loadingBays, boundaryOffsetMm, s.floorplan)
+    if (!bay) return false
+    const perimeter = loadingDockPerimeter(s.floorplan)
+    if (!Number.isFinite(boundaryOffsetMm) || boundaryOffsetMm < 0 || boundaryOffsetMm >= perimeter) return false
+    if ([...s.loadingDocks, ...s.loadingBayDoors].some((opening) => openingsOverlap(boundaryOffsetMm, 2200, opening.boundaryOffsetMm, opening.widthMm, perimeter))) return false
+    const door: LoadingBayDoor = {
+      id: crypto.randomUUID(),
+      name: `${bay.name} warehouse door ${s.loadingBayDoors.filter((item) => item.loadingBayId === bay.id).length + 1}`,
+      loadingBayId: bay.id,
+      widthMm: 2200,
+      heightMm: 2500,
+      boundaryOffsetMm,
+    }
+    set((state) => ({ loadingBayDoors: [...state.loadingBayDoors, door], ...selection([door.id]) }))
+    return true
+  },
+
+  updateLoadingBayDoor: (id, patch) => set((state) => {
+    const current = state.loadingBayDoors.find((door) => door.id === id)
+    if (!current || !state.floorplan) return state
+    const updated = { ...current, ...patch, ...(patch.name !== undefined && { name: patch.name.trim() }) }
+    const perimeter = loadingDockPerimeter(state.floorplan)
+    if (!Number.isFinite(updated.widthMm) || updated.widthMm <= 0 || updated.widthMm > perimeter || !Number.isFinite(updated.heightMm) || updated.heightMm <= 0 || !Number.isFinite(updated.boundaryOffsetMm) || updated.boundaryOffsetMm < 0 || updated.boundaryOffsetMm >= perimeter) return state
+    if ([...state.loadingDocks, ...state.loadingBayDoors.filter((item) => item.id !== id)].some((opening) => openingsOverlap(updated.boundaryOffsetMm, updated.widthMm, opening.boundaryOffsetMm, opening.widthMm, perimeter))) return state
+    return { loadingBayDoors: state.loadingBayDoors.map((door) => door.id === id ? updated : door) }
+  }),
+
   updateLoadingBay: (id, patch) =>
     set((s) => {
       if (!s.floorplan) return s
@@ -885,12 +935,15 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     const x1 = Math.max(start.x, end.x)
     const y1 = Math.max(start.y, end.y)
     if (x1 - x0 <= 0 || y1 - y0 <= 0) return false
+    const current = get()
+    const outline = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(roundPoint)
+    if (blocksLoadingDockApproach(outline, current.floorplan, current.loadingDocks)) return false
     const id = crypto.randomUUID()
     set((s) => {
       const item: TruckParkingSpot = {
         id,
         name: `Forklift parking ${s.truckParkingSpots.length + 1}`,
-        outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(roundPoint),
+        outline,
         compatibleTruckTypeIds: [],
       }
       return { truckParkingSpots: [...s.truckParkingSpots, item], ...selection([id]), placing: null }
@@ -900,6 +953,8 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
   setLogisticsPoints: (points) => set((s) => s.placing?.kind === 'logistics-path' ? { placing: { ...s.placing, points: points.map(roundPoint) } } : s),
   addLogisticsPath: (kind, points) => {
     if (points.length < 2 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return false
+    const current = get()
+    if (kind === 'barrier' && safetyBarrierBlocksLoadingDockApproach(points, DEFAULT_BARRIER_THICKNESS_MM, current.floorplan, current.loadingDocks)) return false
     const id = crypto.randomUUID()
     set((s) => {
       if (kind === 'access-road') {
@@ -926,6 +981,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
   addLogisticsPoint: (kind, point, truckRouteId) => {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false
     const state = get()
+    if ((kind === 'charging' || kind === 'battery-watering') && pointBlocksLoadingDockApproach(point, state.floorplan, state.loadingDocks)) return false
     const crossingMatch = kind === 'crossing' ? crossingPlacementAt(point, state.truckRoutes, state.pedestrianRoutes, truckRouteId) : null
     if (kind === 'crossing' && !crossingMatch) return false
     set((s) => {
@@ -989,8 +1045,18 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     ...selection([barrierId]),
   })),
   setBarrierKeepClearPoints: (outline) => set((s) => s.placing?.kind === 'barrier-clearance' ? { placing: { ...s.placing, outline: outline.map(roundPoint) } } : s),
-  updateTruckParkingSpot: (id, patch) => set((s) => ({ truckParkingSpots: s.truckParkingSpots.map((item) => item.id === id ? { ...item, ...patch } : item) })),
-  updateTruckServiceStation: (id, patch) => set((s) => ({ truckServiceStations: s.truckServiceStations.map((item) => item.id === id ? { ...item, ...patch } : item) })),
+  updateTruckParkingSpot: (id, patch) => set((s) => {
+    const candidate = s.truckParkingSpots.find((item) => item.id === id)
+    const outline = patch.outline ?? candidate?.outline
+    if (outline && blocksLoadingDockApproach(outline, s.floorplan, s.loadingDocks)) return s
+    return { truckParkingSpots: s.truckParkingSpots.map((item) => item.id === id ? { ...item, ...patch } : item) }
+  }),
+  updateTruckServiceStation: (id, patch) => set((s) => {
+    const station = s.truckServiceStations.find((item) => item.id === id)
+    const candidate = station && { ...station, ...patch }
+    if (candidate && pointBlocksLoadingDockApproach(candidate, s.floorplan, s.loadingDocks)) return s
+    return { truckServiceStations: s.truckServiceStations.map((item) => item.id === id ? { ...item, ...patch } : item) }
+  }),
   updateTruckRoute: (id, patch) => set((s) => {
     const truckRoutes = s.truckRoutes.map((item) => item.id === id ? { ...item, ...patch } : item)
     const updatedRoute = truckRoutes.find((item) => item.id === id)
@@ -1036,8 +1102,12 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     }) : s.safetyBarriers
     return { pedestrianCrossings, safetyBarriers }
   }),
-  updateSafetyBarrier: (id, patch) => set((s) => ({
-    safetyBarriers: s.safetyBarriers.map((item) => {
+  updateSafetyBarrier: (id, patch) => set((s) => {
+    const current = s.safetyBarriers.find((item) => item.id === id)
+    const points = patch.points ?? current?.points
+    const thicknessMm = patch.thicknessMm ?? current?.thicknessMm ?? DEFAULT_BARRIER_THICKNESS_MM
+    if (points && safetyBarrierBlocksLoadingDockApproach(points, thicknessMm, s.floorplan, s.loadingDocks)) return s
+    return { safetyBarriers: s.safetyBarriers.map((item) => {
       if (item.id !== id) return item
       const updated = { ...item, ...patch, ...('points' in patch ? { generatedForPedestrianRouteId: undefined, openings: undefined } : {}) }
       if ('points' in patch || !updated.generatedForPedestrianRouteId) return updated
@@ -1045,8 +1115,8 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
       const source = route?.parallel && s.truckRoutes.find((candidate) => candidate.id === route.parallel?.truckRouteId)
       const points = source && route?.parallel && parallelRoutePoints(source.points, route.parallel.side, source.usableWidthMm / 2 + updated.thicknessMm / 2 + GENERATED_BARRIER_CLEARANCE_MM)
       return points ? { ...updated, points } : updated
-    }),
-  })),
+    }) }
+  }),
 
   addZone: (kind, a, b) =>
     set((s) => {
@@ -1131,9 +1201,13 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     }),
 
   moveMachineTo: (id, x, y, rotation) =>
-    set((s) => ({
-      machines: s.machines.map((m) => (m.id === id ? { ...m, x: Math.round(x), y: Math.round(y), rotation } : m)),
-    })),
+    set((s) => {
+      const current = s.machines.find((m) => m.id === id)
+      const type = current && machineTypeFor(current)
+      const moved = current && { ...current, x: Math.round(x), y: Math.round(y), rotation }
+      if (type && moved && blocksLoadingDockApproach(rectCorners(bodyRect(type, moved)), s.floorplan, s.loadingDocks)) return s
+      return { machines: s.machines.map((m) => (m.id === id ? { ...m, x: Math.round(x), y: Math.round(y), rotation } : m)) }
+    }),
 
   moveItems: (ids, dx, dy) =>
     set((s) => {
@@ -1183,6 +1257,26 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
           return distanceMm === null || distanceMm === undefined ? opening : { ...opening, distanceMm }
         }) }
       })
+      for (const machine of s.machines) {
+        if (!moving.has(machine.id)) continue
+        const type = machineTypeFor(machine)
+        if (type && blocksLoadingDockApproach(rectCorners(bodyRect(type, { ...machine, x: machine.x + dx, y: machine.y + dy })), floorplan, loadingDocks)) return s
+      }
+      const truckById = new Map(s.truckTypes.map((truck) => [truck.id, truck]))
+      for (const instance of s.forkliftInstances) {
+        if (!moving.has(instance.id)) continue
+        const type = truckById.get(instance.typeId)
+        const footprint = type && forkliftFootprint(type, { ...instance, x: instance.x + dx, y: instance.y + dy })
+        if (footprint && blocksLoadingDockApproach(footprint, floorplan, loadingDocks)) return s
+      }
+      for (const spot of s.truckParkingSpots) {
+        if (moving.has(spot.id) && blocksLoadingDockApproach(spot.outline.map(shift), floorplan, loadingDocks)) return s
+      }
+      for (const barrier of safetyBarriers) {
+        if ((moving.has(barrier.id) || moving.has(barrier.generatedForPedestrianRouteId ?? '')) && safetyBarrierBlocksLoadingDockApproach(barrier.points, barrier.thicknessMm, floorplan, loadingDocks)) return s
+      }
+      const truckServiceStations = s.truckServiceStations.map(by)
+      if (truckServiceStations.some((station) => moving.has(station.id) && pointBlocksLoadingDockApproach(station, floorplan, loadingDocks))) return s
       return {
         machines: s.machines.map(by),
         forkliftInstances: s.forkliftInstances.map(by),
@@ -1196,7 +1290,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
         truckRoutes,
         pedestrianRoutes,
         safetyBarriers,
-        truckServiceStations: s.truckServiceStations.map(by),
+        truckServiceStations,
         pedestrianCrossings,
         walls: s.walls.map((w) => (moving.has(w.id) ? { ...w, start: shift(w.start), end: shift(w.end) } : w)),
         zones: s.zones.map(by),
@@ -1216,6 +1310,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
         zones: s.zones.filter((z) => !gone.has(z.id)),
         loadingDocks: s.loadingDocks.filter((dock) => !gone.has(dock.id)),
         loadingBays: s.loadingBays.filter((bay) => !gone.has(bay.id)).map((bay) => gone.has(bay.loadingDockId ?? '') ? { ...bay, loadingDockId: undefined } : bay),
+        loadingBayDoors: s.loadingBayDoors.filter((door) => !gone.has(door.id) && !gone.has(door.loadingBayId)),
         truckTypes: s.truckTypes.filter((item) => !gone.has(item.id)),
         forkliftInstances: s.forkliftInstances.filter((item) => !gone.has(item.id) && !gone.has(item.typeId)),
         truckParkingSpots: s.truckParkingSpots.filter((item) => !gone.has(item.id)).map((item) => ({ ...item, compatibleTruckTypeIds: item.compatibleTruckTypeIds.filter((typeId) => !gone.has(typeId)) })),
@@ -1364,6 +1459,13 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
         ? { placing: null }
         : { placing: { kind: 'loadingBay', loadingDockId, drawMode, start: null, outline: [] }, ...selection([]) },
     ),
+
+  startPlacingLoadingBayDoor: () =>
+    set((s) => s.placing?.kind === 'loadingBayDoor'
+      ? { placing: null }
+      : s.loadingBays.length > 0
+        ? { placing: { kind: 'loadingBayDoor' }, ...selection([]) }
+        : s),
 
   setLoadingBayStart: (start) =>
     set((s) => s.placing?.kind === 'loadingBay' ? { placing: { ...s.placing, start: start ? roundPoint(start) : null } } : s),
