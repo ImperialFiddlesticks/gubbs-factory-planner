@@ -5,6 +5,7 @@ import type { EquipmentCategoryId } from '@/data/categories'
 import { DEFAULT_CONVEYOR_LENGTH } from '@/data/conveyors'
 import { DEFAULT_FACTORY_HEIGHT_MM } from '@/data/defaults'
 import { DEFAULT_HEIGHT_LIMIT, ZONE_KINDS } from '@/data/zones'
+import { demoProjects } from '@/data/demoProjects'
 import { exampleWorkshop } from '@/data/exampleWorkshop'
 import { DEFAULT_LAYERS, UTILITY_LAYER, utilityVisible, type LayerId } from '@/data/layers'
 import { DEFAULT_SHAPES, type FloorShape } from '@/lib/floorShapes'
@@ -14,8 +15,11 @@ import { UTILITY_KINDS } from '@/data/utilities'
 import { autosave } from '@/lib/autosave'
 import { resizedBeltCentre } from '@/lib/conveyors'
 import { snapToWall, straightenWall } from '@/lib/geometry'
+
+/** Default lane width for an access road from outside (lorry lane), mm. */
+export const ACCESS_ROAD_WIDTH_MM = 3500
 import type { Floorplan, ForkliftInstance, LayoutComment, LoadingBay, LoadingDock, MachineInstance, PedestrianCrossing, PedestrianRoute, Pillar, Point, Rotation, SafetyBarrier, TruckParkingSpot, TruckRoute, TruckServiceKind, TruckServiceStation, TruckType, Utility, UtilityKind, Wall, Zone, ZoneKind } from '@/types'
-import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, GENERATED_BARRIER_CLEARANCE_MM, crossingPlacementAt, distanceAlongPath, parallelRoutePoints } from '@/lib/truckLogistics'
+import { DEFAULT_BARRIER_THICKNESS_MM, DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM, GENERATED_BARRIER_CLEARANCE_MM, clipAccessRoad, crossingPlacementAt, distanceAlongPath, parallelRoutePoints } from '@/lib/truckLogistics'
 import { DEFAULT_LOADING_DOCK_DEPTH_MM, DEFAULT_LOADING_DOCK_HEIGHT_MM, DEFAULT_LOADING_DOCK_WIDTH_MM, loadingDockIssue, loadingDockPerimeter, loadingDockPointAt, nearestLoadingDockPosition } from '@/lib/loadingDocks'
 import { loadingBayIssue } from '@/lib/loadingBays'
 
@@ -34,7 +38,7 @@ export type Placing =
   | { kind: 'loadingDock' }
   | { kind: 'loadingBay'; loadingDockId?: string; drawMode: 'rectangle' | 'polygon'; start: Point | null; outline: Point[] }
   | { kind: 'logistics-rectangle'; logisticsKind: 'parking'; start: Point | null }
-  | { kind: 'logistics-path'; logisticsKind: 'truck-route' | 'pedestrian-route' | 'barrier'; points: Point[] }
+  | { kind: 'logistics-path'; logisticsKind: 'truck-route' | 'access-road' | 'pedestrian-route' | 'barrier'; points: Point[] }
   | { kind: 'logistics-point'; logisticsKind: 'charging' | 'battery-watering' | 'crossing' }
   | { kind: 'barrier-clearance'; barrierId: string; outline: Point[] }
 
@@ -114,6 +118,11 @@ export interface PlannerState {
   /** Current discussion item and a pending floor-pin comment; UI-only. */
   selectedCommentId: string | null
   commentDraft: CommentDraft | null
+  /**
+   * Items the canvas should bring into view (e.g. from the warnings list); `key` changes with
+   * every request, so asking for the same items twice still pans. UI-only, not saved.
+   */
+  focusRequest: { ids: string[]; key: number } | null
 
   /** Open the wizard with fresh answers. The current project stays open until the wizard finishes. */
   startSetup: () => void
@@ -216,11 +225,11 @@ export interface PlannerState {
   rotateForkliftInstance: (id: string) => void
   updateTruckType: (id: string, patch: Partial<Omit<TruckType, 'id'>>) => void
   removeTruckType: (id: string) => void
-  startPlacingLogistics: (kind: 'parking' | 'truck-route' | 'pedestrian-route' | 'barrier' | TruckServiceKind | 'crossing') => void
+  startPlacingLogistics: (kind: 'parking' | 'truck-route' | 'access-road' | 'pedestrian-route' | 'barrier' | TruckServiceKind | 'crossing') => void
   setLogisticsRectangleStart: (start: Point | null) => void
   addLogisticsRectangle: (start: Point, end: Point) => boolean
   setLogisticsPoints: (points: Point[]) => void
-  addLogisticsPath: (kind: 'truck-route' | 'pedestrian-route' | 'barrier', points: Point[]) => boolean
+  addLogisticsPath: (kind: 'truck-route' | 'access-road' | 'pedestrian-route' | 'barrier', points: Point[]) => boolean
   addLogisticsPoint: (kind: TruckServiceKind | 'crossing', point: Point, truckRouteId?: string) => boolean
   addParallelPedestrianRoute: (truckRouteId: string, side: 'left' | 'right' | 'both', offsetMm: number, usableWidthMm: number) => boolean
   startPlacingBarrierKeepClear: (barrierId: string) => void
@@ -247,6 +256,8 @@ export interface PlannerState {
   importProject: (project: Project) => void
   /** Open a fresh copy of the example workshop as a new project. */
   openExample: () => void
+  /** Add the demo video's projects (Workshop 3: Monday, Option B, Friday) and open Monday. */
+  loadDemoProjects: () => void
   /** Show the compare page / go back to the planner. */
   openCompare: () => void
   closeCompare: () => void
@@ -258,10 +269,16 @@ export interface PlannerState {
   removeZone: (id: string) => void
 
   select: (id: string | null) => void
+  /** Select these items and ask the canvas to bring them into view. */
+  focusItems: (ids: string[]) => void
   /** Select several items (box select); with `add`, they're added to the current selection. */
   selectMany: (ids: string[], add?: boolean) => void
   /** Shift-click: add the item to the selection, or take it out. */
   toggleSelected: (id: string) => void
+  /** Save a shared group for selected machines (and merge any groups they already belong to). */
+  groupMachines: (ids: string[]) => void
+  /** Remove the saved group membership for groups represented by these machines. */
+  ungroupMachines: (ids: string[]) => void
   /** Move a machine and turn it in one step (e.g. dropped onto a conveyor end). */
   moveMachineTo: (id: string, x: number, y: number, rotation: Rotation) => void
   /** Move items of any kind by (dx, dy) mm in one step; exits stay on the wall. */
@@ -409,6 +426,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
   comments: [],
   selectedCommentId: null,
   commentDraft: null,
+  focusRequest: null,
   selectedId: null,
   selectedIds: [],
   singlePieceId: null,
@@ -460,6 +478,11 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     const s = get()
     const names = [...(s.floorplan ? [s.floorplan.name] : []), ...s.projects.map((p) => p.floorplan.name)]
     s.importProject(exampleWorkshop(names))
+  },
+
+  // Each import keeps the open project and opens the new one; Monday comes last, so it is open.
+  loadDemoProjects: () => {
+    for (const project of demoProjects()) get().importProject(project)
   },
 
   openCompare: () => set((s) => (s.floorplan ? { screen: 'compare', placing: null } : s)),
@@ -851,7 +874,7 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     ? { placing: null }
     : { placing: kind === 'parking'
       ? { kind: 'logistics-rectangle', logisticsKind: 'parking', start: null }
-      : kind === 'truck-route' || kind === 'pedestrian-route' || kind === 'barrier'
+      : kind === 'truck-route' || kind === 'access-road' || kind === 'pedestrian-route' || kind === 'barrier'
         ? { kind: 'logistics-path', logisticsKind: kind, points: [] }
         : { kind: 'logistics-point', logisticsKind: kind }, ...selection([]) }),
   setLogisticsRectangleStart: (start) => set((s) => s.placing?.kind === 'logistics-rectangle' ? { placing: { ...s.placing, start: start ? roundPoint(start) : null } } : s),
@@ -879,8 +902,16 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
     if (points.length < 2 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return false
     const id = crypto.randomUUID()
     set((s) => {
+      if (kind === 'access-road') {
+        const clipped = s.floorplan ? clipAccessRoad(points, s.floorplan) : points
+        if (!clipped) return { placing: null }
+        points = clipped
+        const count = s.truckRoutes.filter((r) => r.access).length
+        const item: TruckRoute = { id, name: `Access road ${count + 1}`, points: points.map(roundPoint), usableWidthMm: ACCESS_ROAD_WIDTH_MM, allowedTruckTypeIds: [], direction: 'two-way', access: true }
+        return { truckRoutes: [...s.truckRoutes, item], ...selection([id]), placing: null }
+      }
       if (kind === 'truck-route') {
-        const item: TruckRoute = { id, name: `Forklift route ${s.truckRoutes.length + 1}`, points: points.map(roundPoint), usableWidthMm: DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, allowedTruckTypeIds: [], direction: 'two-way' }
+        const item: TruckRoute = { id, name: `Forklift route ${s.truckRoutes.filter((r) => !r.access).length + 1}`, points: points.map(roundPoint), usableWidthMm: DEFAULT_FORKLIFT_ROUTE_WIDTH_MM, allowedTruckTypeIds: [], direction: 'two-way' }
         return { truckRoutes: [...s.truckRoutes, item], ...selection([id]), placing: null }
       }
       if (kind === 'pedestrian-route') {
@@ -1056,6 +1087,14 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
   select: (id) =>
     set((s) => ({ ...selection(id ? [id] : []), ...(id !== s.singlePieceId && { singlePieceId: null }) })),
 
+  focusItems: (ids) =>
+    set((s) => ({
+      ...selection(ids),
+      singlePieceId: null,
+      placing: null,
+      focusRequest: { ids, key: (s.focusRequest?.key ?? 0) + 1 },
+    })),
+
   selectMany: (ids, add = false) =>
     set((s) => ({ ...selection(add ? [...new Set([...s.selectedIds, ...ids])] : ids), singlePieceId: null })),
 
@@ -1064,6 +1103,32 @@ const plannerState: StateCreator<PlannerState> = (set, get) => ({
       ...selection(s.selectedIds.includes(id) ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id]),
       singlePieceId: null,
     })),
+
+  groupMachines: (ids) =>
+    set((s) => {
+      const machineIds = new Set(s.machines.filter((machine) => ids.includes(machine.id)).map((machine) => machine.id))
+      const existingGroups = new Set(s.machines.filter((machine) => machineIds.has(machine.id) && machine.groupId).map((machine) => machine.groupId))
+      for (const machine of s.machines) {
+        if (machine.groupId && existingGroups.has(machine.groupId)) machineIds.add(machine.id)
+      }
+      if (machineIds.size < 2) return s
+      const groupId = crypto.randomUUID()
+      return { machines: s.machines.map((machine) => machineIds.has(machine.id) ? { ...machine, groupId } : machine) }
+    }),
+
+  ungroupMachines: (ids) =>
+    set((s) => {
+      const groupIds = new Set(s.machines.filter((machine) => ids.includes(machine.id) && machine.groupId).map((machine) => machine.groupId))
+      if (!groupIds.size) return s
+      return {
+        machines: s.machines.map((machine) => {
+          if (!machine.groupId || !groupIds.has(machine.groupId)) return machine
+          const ungrouped = { ...machine }
+          delete ungrouped.groupId
+          return ungrouped
+        }),
+      }
+    }),
 
   moveMachineTo: (id, x, y, rotation) =>
     set((s) => ({

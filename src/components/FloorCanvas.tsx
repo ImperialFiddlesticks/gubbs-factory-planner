@@ -1,3 +1,5 @@
+import { ACCESS_ROAD_WIDTH_MM } from '@/store'
+import { ACCESS_ROAD_COLOUR } from '@/components/canvas/TruckLogisticsNodes'
 import { useEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
@@ -41,9 +43,10 @@ import {
 } from '@/lib/geometry'
 import { findLayoutIssues, idsWithIssues, needsByMachine } from '@/lib/validation'
 import { useElementSize } from '@/lib/useElementSize'
-import { markPlaced } from '@/lib/animations'
+import { markPlaced, wobble } from '@/lib/animations'
 import { CommentBubble } from '@/components/CommentBubble'
 import { MapLegend } from '@/components/MapLegend'
+import { SupplyChainOverlay } from '@/components/canvas/SupplyChainOverlay'
 import { playSound } from '@/lib/sound'
 import { usePlanner, type Placing } from '@/store'
 import { CANVAS, CANVAS_MONO_FONT } from '@/theme'
@@ -51,11 +54,9 @@ import type { Floorplan, ForkliftInstance, LoadingBay, LoadingDock, MachineInsta
 
 interface FloorCanvasProps {
   floorplan: Floorplan | null
-  onboardingMessage: string | null
-  onSkipOnboarding: () => void
 }
 
-export function FloorCanvas({ floorplan, onboardingMessage, onSkipOnboarding }: FloorCanvasProps) {
+export function FloorCanvas({ floorplan }: FloorCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const size = useElementSize(containerRef)
   const placing = usePlanner((s) => s.placing)
@@ -64,27 +65,12 @@ export function FloorCanvas({ floorplan, onboardingMessage, onSkipOnboarding }: 
   return (
     <main
       ref={containerRef}
+      data-guide-target="floor"
       className="planner-canvas relative min-h-0 min-w-0 overflow-hidden"
       style={{ backgroundColor: CANVAS.background }}
     >
       {floorplan && size.width > 0 && <FloorStage key={floorplan.id} floorplan={floorplan} size={size} onPlacementError={(message) => { if (placing) setPlacementError({ placing, message }) }} />}
       <PlacingHint error={placementError?.placing === placing ? placementError.message : null} />
-      {onboardingMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="theme-chrome pointer-events-auto absolute top-4 left-1/2 z-50 flex w-[calc(100%_-_2rem)] max-w-lg -translate-x-1/2 items-start justify-between gap-4 rounded-md border bg-background/95 p-3 shadow-lg backdrop-blur max-[579px]:top-20"
-        >
-          <p className="text-sm leading-relaxed">{onboardingMessage}</p>
-          <button
-            type="button"
-            onClick={onSkipOnboarding}
-            className="shrink-0 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Skip
-          </button>
-        </div>
-      )}
     </main>
   )
 }
@@ -97,7 +83,7 @@ function placingName(p: Placing) {
   if (p.kind === 'zone') return ZONE_KINDS[p.zoneKind].name
   if (p.kind === 'loadingDock') return 'Loading dock'
   if (p.kind === 'loadingBay') return 'Loading bay'
-  if (p.kind === 'logistics-path') return p.logisticsKind === 'truck-route' ? 'forklift route' : p.logisticsKind === 'pedestrian-route' ? 'pedestrian route' : 'safety barrier'
+  if (p.kind === 'logistics-path') return p.logisticsKind === 'truck-route' ? 'forklift route' : p.logisticsKind === 'access-road' ? 'access road' : p.logisticsKind === 'pedestrian-route' ? 'pedestrian route' : 'safety barrier'
   if (p.kind === 'logistics-rectangle') return 'forklift parking spot'
   if (p.kind === 'barrier-clearance') return 'protected keep-clear area'
   if (p.kind === 'logistics-point') return p.logisticsKind === 'crossing' ? 'pedestrian crossing' : `${p.logisticsKind.replaceAll('-', ' ')} station`
@@ -345,6 +331,35 @@ function FloorStage({
     setPan({ x: 0, y: 0 })
   }
 
+  // Bring items into view when asked (e.g. a warning clicked in the top bar): pan so their
+  // middle sits in the centre of the work area, at the current zoom, then give them a shake.
+  // Requests made before this floor was shown are ignored.
+  const focusRequest = usePlanner((s) => s.focusRequest)
+  const [handledFocus, setHandledFocus] = useState(focusRequest?.key)
+  if (focusRequest && focusRequest.key !== handledFocus) {
+    setHandledFocus(focusRequest.key)
+    const centre = itemsCentre(focusRequest.ids, usePlanner.getState(), floorplan)
+    if (centre) {
+      const dx = size.width / 2 - (originX + centre.x * SCALE * fit)
+      const dy = viewH / 2 - (originY + centre.y * SCALE * fit)
+      setPan((p) => ({ x: p.x + dx, y: p.y + dy }))
+    }
+  }
+  // After the pan has been drawn, shake what the warning is about (not on first showing).
+  const shownFocus = useRef(handledFocus)
+  useEffect(() => {
+    if (handledFocus === shownFocus.current) return
+    shownFocus.current = handledFocus
+    const ids = usePlanner.getState().focusRequest?.ids ?? []
+    const timer = window.setTimeout(() => {
+      for (const id of ids) {
+        const node = layerRef.current?.findOne(`#${id}`)
+        if (node) wobble(node)
+      }
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [handledFocus])
+
   function changeNavigationTool(tool: 'select' | 'hand') {
     if (tool === 'hand') {
       if (placing) cancelPlacing()
@@ -441,7 +456,7 @@ function FloorStage({
   const logisticsIssues = findTruckLogisticsIssues({
     truckTypes: availableTruckTypes, utilities: liveUtilities, parkingSpots: truckParkingSpots, serviceStations: truckServiceStations,
     truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines: liveMachines,
-    forkliftInstances: liveForkliftInstances, pillars: livePillars, walls: liveWalls, loadingBays: liveLoadingBays, floorplan,
+    forkliftInstances: liveForkliftInstances, pillars: livePillars, walls: liveWalls, loadingBays: liveLoadingBays, loadingDocks: liveLoadingDocks, floorplan,
   })
   const invalidForkliftIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('forklift-') || item.key.startsWith('route-instance-fit:')).flatMap((item) => item.ids))
   const barrierMachineIds = new Set(logisticsIssues.filter((item) => item.key.startsWith('barrier-machine:')).flatMap((item) => item.ids))
@@ -867,7 +882,7 @@ function FloorStage({
           interactive={!placing && !panningEnabled && !commentDraft}
         />
         {placing?.kind === 'logistics-path' && placing.points.length > 0 && pointer && (
-          <Line points={[...placing.points.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} stroke={placing.logisticsKind === 'truck-route' ? '#e87924' : placing.logisticsKind === 'pedestrian-route' ? '#8b5cf6' : '#374151'} strokeWidth={(placing.logisticsKind === 'truck-route' ? DEFAULT_FORKLIFT_ROUTE_WIDTH_MM : placing.logisticsKind === 'pedestrian-route' ? DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM : DEFAULT_BARRIER_THICKNESS_MM) * SCALE} opacity={0.65} lineCap="round" lineJoin="round" dash={placing.logisticsKind === 'barrier' ? [10 / fit, 5 / fit] : undefined} listening={false} />
+          <Line points={[...placing.points.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} stroke={placing.logisticsKind === 'access-road' ? ACCESS_ROAD_COLOUR : placing.logisticsKind === 'truck-route' ? '#e87924' : placing.logisticsKind === 'pedestrian-route' ? '#8b5cf6' : '#374151'} strokeWidth={(placing.logisticsKind === 'access-road' ? ACCESS_ROAD_WIDTH_MM : placing.logisticsKind === 'truck-route' ? DEFAULT_FORKLIFT_ROUTE_WIDTH_MM : placing.logisticsKind === 'pedestrian-route' ? DEFAULT_PEDESTRIAN_ROUTE_WIDTH_MM : DEFAULT_BARRIER_THICKNESS_MM) * SCALE} opacity={0.65} lineCap="round" lineJoin="round" dash={placing.logisticsKind === 'barrier' ? [10 / fit, 5 / fit] : undefined} listening={false} />
         )}
         {placing?.kind === 'logistics-rectangle' && placing.start && pointer && <ParkingRectangleGhost start={placing.start} end={pointer} fit={fit} />}
         {placing?.kind === 'barrier-clearance' && placing.outline.length > 0 && pointer && <Line points={[...placing.outline.flatMap((point) => [point.x * SCALE, point.y * SCALE]), pointer.x * SCALE, pointer.y * SCALE]} closed={placing.outline.length >= 3} fill={placing.outline.length >= 3 ? '#dc262622' : undefined} stroke="#dc2626" strokeWidth={2 / fit} dash={[8 / fit, 5 / fit]} listening={false} />}
@@ -944,6 +959,8 @@ function FloorStage({
               onDrag={setDrag}
             />
           ))}
+
+        <SupplyChainOverlay machines={liveMachines.filter((m) => m.id !== GHOST_ID)} />
 
         {/* Free conveyor ends, where a run can continue (includes the piece being moved), */}
         {/* and free machine fronts while a conveyor piece is being moved. */}
@@ -1559,4 +1576,43 @@ function GridLines({ step, w, h, stroke }: { step: number; w: number; h: number;
       }}
     />
   )
+}
+
+/**
+ * The middle of the given items' positions, mm (for bringing them into view), or null when
+ * none of them is on this floor (e.g. a warning about the whole floor).
+ */
+function itemsCentre(ids: string[], s: PlannerState, floorplan: Floorplan): Point | null {
+  const points: Point[] = []
+  for (const id of ids) {
+    const item =
+      s.machines.find((m) => m.id === id) ??
+      s.utilities.find((u) => u.id === id) ??
+      s.pillars.find((p) => p.id === id) ??
+      s.zones.find((z) => z.id === id) ??
+      s.forkliftInstances.find((f) => f.id === id) ??
+      s.truckServiceStations.find((t) => t.id === id)
+    if (item) {
+      points.push({ x: item.x, y: item.y })
+      continue
+    }
+    const wall = s.walls.find((w) => w.id === id)
+    if (wall) {
+      points.push({ x: (wall.start.x + wall.end.x) / 2, y: (wall.start.y + wall.end.y) / 2 })
+      continue
+    }
+    const dock = s.loadingDocks.find((d) => d.id === id)
+    const dockPoint = dock && loadingDockPointAt(floorplan, dock.boundaryOffsetMm)
+    if (dockPoint) {
+      points.push(dockPoint)
+      continue
+    }
+    const bay = s.loadingBays.find((b) => b.id === id)
+    if (bay && bay.outline.length > 0) points.push(loadingBayCentroid(bay))
+  }
+  if (points.length === 0) return null
+  return {
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+  }
 }

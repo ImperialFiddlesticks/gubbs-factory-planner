@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CircleCheck, TriangleAlert } from 'lucide-react'
+import { ChevronDown, CircleCheck, Crosshair, TriangleAlert } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { UTILITY_ICONS } from '@/components/utilityIcons'
 import { isStation } from '@/data/catalog'
-import { findLayoutIssues } from '@/lib/validation'
+import { findLayoutIssues, type IssueCategory, type LayoutIssue } from '@/lib/validation'
 import { playSound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 import { usePlanner } from '@/store'
@@ -10,7 +12,12 @@ const CONFETTI = ['var(--foundry-blue)', 'var(--foundry-teal)', 'var(--foundry-s
 const PIECES = 14
 
 /** Top-bar goal: placed stations against the wizard's target, plus the warning count. */
-export function GoalCounter() {
+interface SafetyActions {
+  onOpenRiskOverview: () => void
+  onOpenSafetyReports: () => void
+}
+
+export function GoalCounter(actions: SafetyActions) {
   const floorplan = usePlanner((s) => s.floorplan)
   const machines = usePlanner((s) => s.machines)
   const utilities = usePlanner((s) => s.utilities)
@@ -23,7 +30,8 @@ export function GoalCounter() {
 
   // Conveyor pieces and storage (cabinets, shelves, pallets) aren't stations themselves.
   const placed = machines.filter((m) => isStation(m.typeId)).length
-  const warnings = floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes).length : 0
+  const issues = floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes) : []
+  const warnings = issues.length
   const reached = placed >= target && warnings === 0
 
   // Celebrate each time the goal goes from not reached to reached (not on first render).
@@ -75,18 +83,130 @@ export function GoalCounter() {
         )}
       </div>
 
+      <WarningsMenu issues={issues} {...actions} />
+
+      {burst > 0 && reached && <Confetti key={`c${burst}`} />}
+    </div>
+  )
+}
+
+const ISSUE_GROUPS: { category: IssueCategory; title: string }[] = [
+  { category: 'space', title: 'Space' },
+  { category: 'utility', title: 'Utilities & safety' },
+]
+
+/**
+ * The warning count as a button: it opens a list of every warning, grouped by kind. Clicking
+ * one selects what it is about and brings it into view on the floor; warnings about the whole
+ * floor (no items) are listed but not clickable.
+ */
+function WarningsMenu({ issues, onOpenRiskOverview, onOpenSafetyReports }: SafetyActions & { issues: LayoutIssue[] }) {
+  const focusItems = usePlanner((s) => s.focusItems)
+  const [open, setOpen] = useState(false)
+  const count = issues.length
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={count === 0 ? 'No warnings' : `${count} ${count === 1 ? 'warning' : 'warnings'}: show the list`}
+          title={count === 0 ? 'All checks pass' : 'Show all warnings'}
+          className={cn(
+            'flex items-center gap-1 rounded-full px-2 py-1 text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            count > 0 ? 'text-(--amber-text)' : 'text-muted-foreground',
+            open && 'bg-muted',
+          )}
+        >
+          <TriangleAlert className="size-4" aria-hidden />
+          {count}
+          <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] rounded-2xl p-0">
+        <div className="flex items-center gap-2 border-b px-3 py-2">
+          <span className="flex-1 text-xs font-extrabold">Layout checks</span>
+          <span
+            className={cn(
+              'rounded-full px-2 py-0.5 text-[10px] font-extrabold',
+              count === 0 ? 'bg-(--feedback-green)/15 text-(--feedback-green)' : 'bg-destructive/12 text-destructive',
+            )}
+          >
+            {count === 0 ? 'All checks pass' : `${count} flagged`}
+          </span>
+        </div>
+        <div className="flex gap-2 border-b px-3 py-2">
+          <button type="button" className="rounded px-2 py-1 text-sm hover:bg-muted" onClick={() => { setOpen(false); onOpenRiskOverview() }}>Risk overview</button>
+          <button type="button" className="rounded px-2 py-1 text-sm hover:bg-muted" onClick={() => { setOpen(false); onOpenSafetyReports() }}>Safety reports</button>
+        </div>
+        {count === 0 ? (
+          <p className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
+            <CircleCheck className="size-4 text-(--feedback-green)" aria-hidden />
+            No warnings: everything fits and every station is served.
+          </p>
+        ) : (
+          <div className="max-h-[60vh] overflow-y-auto p-1.5">
+            {ISSUE_GROUPS.map(({ category, title }) => {
+              const group = issues.filter((i) => i.category === category)
+              if (group.length === 0) return null
+              return (
+                <section key={category} className="mb-1 last:mb-0">
+                  <h3 className="px-2 pt-1.5 pb-1 text-[10px] font-extrabold tracking-wide text-muted-foreground uppercase">
+                    {title} · {group.length}
+                  </h3>
+                  <ul>
+                    {group.map((issue) => (
+                      <li key={issue.key}>
+                        <IssueRow
+                          issue={issue}
+                          onGo={() => {
+                            focusItems(issue.ids)
+                            setOpen(false)
+                          }}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** One warning: its icon and message; a button that leads to the items, when it has any. */
+function IssueRow({ issue, onGo }: { issue: LayoutIssue; onGo: () => void }) {
+  const Icon = issue.need ? UTILITY_ICONS[issue.need] : TriangleAlert
+  const body = (
+    <>
       <span
         className={cn(
           'flex items-center gap-1 font-mono text-sm tabular-nums',
           warnings > 0 ? 'text-(--foundry-warning)' : 'text-muted-foreground',
         )}
+        aria-hidden
       >
-        <TriangleAlert className="size-4" aria-hidden />
-        {warnings}
+        <Icon className="size-3" />
       </span>
-
-      {burst > 0 && reached && <Confetti key={`c${burst}`} />}
-    </div>
+      <span className="min-w-0 flex-1 text-[13px] leading-snug">{issue.message}</span>
+    </>
+  )
+  if (issue.ids.length === 0) {
+    return <div className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-muted-foreground">{body}</div>
+  }
+  return (
+    <button
+      type="button"
+      onClick={onGo}
+      title="Show it on the floor"
+      className="group flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+    >
+      {body}
+      <Crosshair className="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+    </button>
   )
 }
 

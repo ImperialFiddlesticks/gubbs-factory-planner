@@ -1,34 +1,74 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { CatalogPanel } from '@/components/CatalogPanel'
 import { ComparePage } from '@/components/compare/ComparePage'
 import { FloorCanvas } from '@/components/FloorCanvas'
+import { GuidedTour } from '@/components/GuidedTour'
+import { QuickGuide } from '@/components/QuickGuide'
 import { PropertiesPanel } from '@/components/PropertiesPanel'
 import { SimulationView } from '@/components/SimulationView'
+import { SafetyReportsDialog } from '@/components/SafetyReportsDialog'
+import { RiskOverviewDialog } from '@/components/RiskOverviewDialog'
+import { TimeEstimatesDialog } from '@/components/TimeEstimatesDialog'
+import { SupplyChainPanel } from '@/components/SupplyChainPanel'
 import { TopBar } from '@/components/TopBar'
 import { WelcomeScreen } from '@/components/wizard/WelcomeScreen'
 import { Wizard } from '@/components/wizard/Wizard'
 import { usePlanner } from '@/store'
-import type { MachineInstance } from '@/types'
-
-type OnboardingStage = 'equipment' | 'machine-tip' | null
-
-const ONBOARDING_SEEN_KEY = 'gubbs-factory-planner:onboarding-seen'
+const QUICK_GUIDE_SEEN_KEY = 'gubbs-factory-planner:quick-guide-seen-v2'
 
 function App() {
   const screen = usePlanner((s) => s.screen)
+  const [guideSeen, setGuideSeen] = useState(() => localStorage.getItem(QUICK_GUIDE_SEEN_KEY) === 'true')
+  const [guideRequested, setGuideRequested] = useState(false)
+  const [tourActive, setTourActive] = useState(false)
+  const [tourStep, setTourStep] = useState(0)
 
-  if (screen === 'welcome') return <WelcomeScreen />
-  if (screen === 'wizard') return <Wizard />
-  if (screen === 'compare') return <ComparePage />
-  return <Planner />
+  // Show the first-visit guide as soon as a new floor reaches the planner.
+  const guideOpen = screen === 'planner' && (guideRequested || !guideSeen)
+
+  function handleGuideOpenChange(open: boolean) {
+    setGuideRequested(open)
+    if (!open) {
+      localStorage.setItem(QUICK_GUIDE_SEEN_KEY, 'true')
+      setGuideSeen(true)
+    }
+  }
+
+  function startGuidedTour() {
+    localStorage.setItem(QUICK_GUIDE_SEEN_KEY, 'true')
+    setGuideSeen(true)
+    setGuideRequested(false)
+    setTourStep(0)
+    setTourActive(true)
+  }
+
+  function closeGuidedTour() {
+    setTourActive(false)
+    localStorage.setItem(QUICK_GUIDE_SEEN_KEY, 'true')
+    setGuideSeen(true)
+  }
+
+  return (
+    <>
+      {screen === 'welcome' ? <WelcomeScreen />
+        : screen === 'wizard' ? <Wizard onCreated={() => setGuideRequested(true)} />
+          : screen === 'compare' ? <ComparePage />
+            : <Planner onOpenHelp={() => setGuideRequested(true)} />}
+      <QuickGuide open={guideOpen} onOpenChange={handleGuideOpenChange} onStartTour={startGuidedTour} />
+      {tourActive && screen === 'planner' && (
+        <GuidedTour stepIndex={tourStep} onStepChange={setTourStep} onClose={closeGuidedTour} />
+      )}
+    </>
+  )
 }
 
-function Planner() {
+function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {
   const floorplan = usePlanner((s) => s.floorplan)
-  const machines = usePlanner((s) => s.machines)
-  const selectedIds = usePlanner((s) => s.selectedIds)
   const startSetup = usePlanner((s) => s.startSetup)
 
+  const [timeEstimatesOpen, setTimeEstimatesOpen] = useState(false)
+  const [safetyReportsOpen, setSafetyReportsOpen] = useState(false)
+  const [riskOverviewOpen, setRiskOverviewOpen] = useState(false)
   const [simulationOpen, setSimulationOpen] = useState(false)
   const [catalogCollapsed, setCatalogCollapsed] = useState(false)
   const [propertiesCollapsed, setPropertiesCollapsed] = useState(false)
@@ -107,21 +147,25 @@ function Planner() {
       <TopBar
         onNewFloor={startSetup}
         onOpenFactoryProperties={() => setFactoryPropertiesOpen(true)}
-        onOpenHelp={openHelp}
+        onOpenHelp={() => {
+          setCatalogCollapsed(false)
+          setPropertiesCollapsed(false)
+          onOpenHelp()
+        }}
         onOpenSimulation={() => setSimulationOpen(true)}
         onOpenNotifications={openNotifications}
+        onOpenTimeEstimates={() => setTimeEstimatesOpen(true)}
+        onOpenSafetyReports={() => setSafetyReportsOpen(true)}
+        onOpenRiskOverview={() => setRiskOverviewOpen(true)}
       />
 
       <CatalogPanel
         collapsed={catalogCollapsed}
-        highlighted={activeOnboardingStage === 'equipment'}
         onToggle={() => setCatalogCollapsed((collapsed) => !collapsed)}
       />
 
       <FloorCanvas
         floorplan={floorplan}
-        onboardingMessage={onboardingMessage}
-        onSkipOnboarding={skipOnboarding}
       />
 
       {simulationOpen && floorplan && (
@@ -130,6 +174,11 @@ function Planner() {
           onClose={() => setSimulationOpen(false)}
         />
       )}
+
+      <SupplyChainPanel />
+      {timeEstimatesOpen && <TimeEstimatesDialog open onOpenChange={setTimeEstimatesOpen} />}
+      {safetyReportsOpen && floorplan && <SafetyReportsDialog projectId={floorplan.id} open onOpenChange={setSafetyReportsOpen} />}
+      {riskOverviewOpen && <RiskOverviewDialog open onOpenChange={setRiskOverviewOpen} />}
 
       <PropertiesPanel
         showFactoryProperties={factoryPropertiesOpen}

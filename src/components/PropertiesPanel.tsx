@@ -57,6 +57,7 @@ export function PropertiesPanel({
   const pedestrianCrossings = usePlanner((s) => s.pedestrianCrossings)
   const safetyBarriers = usePlanner((s) => s.safetyBarriers)
   const loadingBays = usePlanner((s) => s.loadingBays)
+  const loadingDocks = usePlanner((s) => s.loadingDocks)
   const selectedCount = usePlanner((s) => s.selectedIds.length)
   const selectedMachine = usePlanner((s) =>
     s.selectedIds.length === 1 ? s.machines.find((machine) => machine.id === s.selectedId) : undefined,
@@ -118,7 +119,7 @@ export function PropertiesPanel({
 
   if (collapsed) {
     return (
-      <aside className="theme-chrome properties-sidebar planner-properties is-collapsed flex flex-col items-center border-l py-2">
+      <aside data-guide-target="properties" className="theme-chrome properties-sidebar planner-properties is-collapsed flex flex-col items-center border-l py-2">
         <button
           type="button"
           onClick={onToggle}
@@ -134,7 +135,7 @@ export function PropertiesPanel({
   }
 
   return (
-    <aside className="theme-chrome properties-sidebar planner-properties flex min-h-0 flex-col overflow-y-auto border-l p-4">
+    <aside data-guide-target="properties" className="theme-chrome properties-sidebar planner-properties flex min-h-0 flex-col overflow-y-auto border-l p-4">
       <section>
         <div className="mb-3 flex h-8 items-center gap-2">
           <button
@@ -437,9 +438,13 @@ function MultiProperties() {
   const loadingDocks = usePlanner((s) => s.loadingDocks)
   const loadingBays = usePlanner((s) => s.loadingBays)
   const removeItems = usePlanner((s) => s.removeItems)
+  const groupMachines = usePlanner((s) => s.groupMachines)
+  const ungroupMachines = usePlanner((s) => s.ungroupMachines)
   const select = usePlanner((s) => s.select)
 
   const ids = new Set(selectedIds)
+  const selectedMachines = machines.filter((machine) => ids.has(machine.id))
+  const hasSavedMachineGroup = selectedMachines.some((machine) => machine.groupId)
   const count = (list: { id: string }[]) => list.filter((x) => ids.has(x.id)).length
   const parts = [
     [count(machines), 'machine', 'machines'],
@@ -464,6 +469,20 @@ function MultiProperties() {
       <p className="text-xs text-muted-foreground">
         Drag any of them to move them all. Shift-click adds or removes an item. Esc clears the selection.
       </p>
+      {(selectedMachines.length > 1 || hasSavedMachineGroup) && (
+        <div className="flex gap-2">
+          {selectedMachines.length > 1 && !hasSavedMachineGroup && (
+            <Button variant="secondary" className="flex-1" onClick={() => groupMachines(selectedMachines.map((machine) => machine.id))}>
+              Group objects
+            </Button>
+          )}
+          {hasSavedMachineGroup && (
+            <Button variant="secondary" className="flex-1" onClick={() => ungroupMachines(selectedMachines.map((machine) => machine.id))}>
+              Ungroup
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={() => select(null)}>
           Clear
@@ -500,8 +519,8 @@ function warningGuidance(issue: LayoutIssue) {
   if (issue.key.startsWith('overload:')) return 'Reduce connected loads or update the power point capacity.'
   if (issue.key === 'no-exit') return 'Add an exit to the floor plan.'
   if (issue.key === 'no-extinguisher') return 'Place a fire extinguisher and check its configured reach.'
-  if (issue.need === 'water') return 'Place or move a water point within reach of this machine.'
-  if (issue.need === 'power') return 'Place or move a power point within reach, and check its capacity.'
+  if (issue.need === 'water') return 'Add a water point or check whether a wall blocks its connection.'
+  if (issue.need === 'power') return 'Add a power point, check for blocking walls, and review its capacity.'
   if (issue.need === 'sprinkler') return 'Place or move a sprinkler so its configured coverage reaches this machine.'
   if (issue.need === 'exit') return 'Add an exit or review the walking route and configured distance.'
   if (issue.need === 'extinguisher') return 'Place or move a fire extinguisher, and check the walking route.'
@@ -1256,19 +1275,19 @@ function UtilityProperties({ utility }: { utility: Utility }) {
         </p>
       )}
 
-      {utility.kind !== 'exit' && (
+      {(utility.kind === 'sprinkler' || utility.kind === 'extinguisher' || utility.kind === 'power') && (
         <div className="grid grid-cols-2 gap-3">
-          <Field id="utility-radius" label={utility.kind === 'extinguisher' ? 'Walking distance (m)' : 'Reach (m)'}>
-            <CommitInput
-              id="utility-radius"
-              className="h-8"
-              min={0}
-              step={0.5}
-              value={utilityRadius(utility) / 1000}
-              isValid={(m) => m > 0}
-              onCommit={(m) => updateUtility(utility.id, { radius: Math.round(m * 1000) })}
-            />
-          </Field>
+          {(utility.kind === 'sprinkler' || utility.kind === 'extinguisher') && <Field id="utility-radius" label={utility.kind === 'extinguisher' ? 'Walking distance (m)' : 'Coverage radius (m)'}>
+              <CommitInput
+                id="utility-radius"
+                className="h-8"
+                min={0}
+                step={0.5}
+                value={utilityRadius(utility) / 1000}
+                isValid={(m) => m > 0}
+                onCommit={(m) => updateUtility(utility.id, { radius: Math.round(m * 1000) })}
+              />
+            </Field>}
           {utility.kind === 'power' && (
             <Field id="utility-capacity" label="Capacity (kW)">
               <CommitInput
@@ -1526,4 +1545,3 @@ function PropertyValue({ label, value }: { label: string; value: string }) {
 function formatMetres(mm: number) {
   return String(Number((mm / 1000).toFixed(2)))
 }
-

@@ -90,6 +90,8 @@ export interface MachineInstance {
   people?: number
   /** Fill colour on the plan (hex, e.g. "#1a9fd9"), e.g. to mark a product line; the default blue when unset. */
   colour?: string
+  /** Shared ID for machines that the user has grouped together. */
+  groupId?: string
 }
 
 export type UtilityKind = 'power' | 'water' | 'sprinkler' | 'extinguisher' | 'exit'
@@ -245,6 +247,8 @@ export interface TruckRoute {
   usableWidthMm: number
   allowedTruckTypeIds: string[]
   direction: TruckRouteDirection
+  /** Access road: a transport route from outside the factory in through an opening; may run outside the floor. */
+  access?: boolean
 }
 
 export interface PedestrianRoute {
@@ -359,6 +363,7 @@ export const MachineInstanceSchema = z.object({
   work: z.string().optional(),
   people: z.number().int().min(0).optional(),
   colour: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  groupId: z.string().min(1).optional(),
 }) satisfies z.ZodType<MachineInstance>
 
 export const UtilityKindSchema = z.enum([
@@ -485,6 +490,7 @@ export const TruckRouteSchema = z.object({
   usableWidthMm: z.number().finite().nonnegative(),
   allowedTruckTypeIds: IdListSchema,
   direction: z.enum(['one-way', 'two-way']),
+  access: z.boolean().optional(),
 }) satisfies z.ZodType<TruckRoute>
 
 export const PedestrianRouteSchema = z.object({
