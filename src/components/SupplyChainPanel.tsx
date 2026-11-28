@@ -1,105 +1,116 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, ChevronDown, ChevronUp, RotateCcw, Truck, X } from 'lucide-react'
+import { useState } from 'react'
+import { Box, ChevronDown, ChevronUp, Play, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { usePlanner } from '@/store'
 import { machineTypeFor } from '@/data/catalog'
-import { EQUIPMENT_CATEGORIES } from '@/data/categories'
+import { usePlanner } from '@/store'
 import { useSupplyChain } from '@/lib/supplyChainStore'
-import { ALTERNATIVE_CAPACITY, MATERIALS, MAX_DELAY_DAYS, getMaterial, simulate } from '@/lib/supplyChain'
+import { ACTIONS, MATERIALS, MAX_INVENTORY, MAX_SEVERITY, SCENARIOS, getMaterial, simulate, stationStatus, type ScenarioId } from '@/lib/supplyChain'
+import { STATUS_LABELS } from '@/lib/resilienceVisuals'
 
-export function SupplyChainPanel() {
-  const { open, materialId, delayDays, useAlternative, setOpen, setMaterial, setDelay, setUseAlternative, reset } = useSupplyChain()
+const number = (value: number) => Number(value.toFixed(1)).toString()
+
+export function SupplyChainPanel({ onOpenSimulation, selectedStationId }: { onOpenSimulation?: () => void; selectedStationId?: string | null }) {
+  const state = useSupplyChain()
   const machines = usePlanner((s) => s.machines)
+  const plannerSelection = usePlanner((s) => s.selectedId)
+  const selectedId = selectedStationId === undefined ? plannerSelection : selectedStationId
   const [collapsed, setCollapsed] = useState(false)
-  const categories = useMemo(
-    () => machines.flatMap((m) => {
-      const type = machineTypeFor(m)
-      return type && !type.conveyor ? [type.category] : []
-    }),
-    [machines],
-  )
-  if (!open) return null
-  const material = getMaterial(materialId)
-  const result = simulate(categories, material, delayDays, useAlternative)
-  const short = result.shortageDays > 0
-  const affected = categories.filter((category) => category && material.categories.includes(category)).length
-  const baseline = simulate(categories, material, delayDays, false)
-  const alternative = simulate(categories, material, delayDays, true)
-  const categoryNames = EQUIPMENT_CATEGORIES.filter((category) => material.categories.includes(category.id)).map((category) => category.name).join(' & ')
+  if (!state.open) return null
+  const result = simulate(state)
+  const baseline = simulate({ ...state, actions: [] })
+  const material = getMaterial(state.materialId)
+  const scenario = SCENARIOS.find((item) => item.id === state.scenario) ?? SCENARIOS[0]
+  const affected = machines.filter((machine) => {
+    const type = machineTypeFor(machine)
+    return type && !type.conveyor && material.categories.includes(type.category)
+  })
+  const selected = affected.find((machine) => machine.id === selectedId)
+  const selectedType = selected ? machineTypeFor(selected) : undefined
+  const status = stationStatus(selectedType?.category, material, result)
 
   return (
-    <aside aria-label="Supply Chain Simulator" className="fixed bottom-4 right-4 z-40 flex max-h-[calc(100dvh-88px)] w-[410px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-lift">
-      <header className="flex items-center gap-2 border-b px-3 py-2">
-        <Truck className="size-4 shrink-0" />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-bold">Supply Chain Simulator</h2>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">Mock demo</span>
-        <Button size="icon" variant="ghost" className="size-7" aria-label={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed((c) => !c)}>{collapsed ? <ChevronUp /> : <ChevronDown />}</Button>
-        <Button size="icon" variant="ghost" className="size-7" aria-label="Close simulator" onClick={() => setOpen(false)}><X /></Button>
+    <aside aria-label="Production Resilience Simulator" className="fixed bottom-4 right-4 z-40 flex max-h-[calc(100dvh-104px)] w-[400px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-lift">
+      <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+        <ShieldCheck className="size-4 shrink-0 text-primary" />
+        <h2 className="min-w-0 flex-1 text-sm font-bold leading-tight">Production Resilience Simulator</h2>
+        <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label={collapsed ? 'Expand simulator' : 'Collapse simulator'} onClick={() => setCollapsed((value) => !value)}>{collapsed ? <ChevronUp /> : <ChevronDown />}</Button>
+        <Button size="icon" variant="ghost" className="size-7 shrink-0" aria-label="Close simulator" onClick={() => state.setOpen(false)}><X /></Button>
       </header>
-      {!collapsed && (
-        <>
-        <dl className="grid shrink-0 grid-cols-3 gap-2 border-b bg-muted/50 px-3 py-2 text-center" aria-label="Results" aria-live="polite">
-          <div><dt className="text-[10px] text-muted-foreground">Estimated capacity</dt><dd className="text-lg font-bold">{result.capacityPct}%</dd></div>
-          <div><dt className="text-[10px] text-muted-foreground">Stopped stations</dt><dd className="text-lg font-bold">{result.blockedMachines}</dd></div>
-          <div><dt className="text-[10px] text-muted-foreground">Shortage duration</dt><dd className="text-lg font-bold">{result.shortageDays} days</dd></div>
-        </dl>
-        <div className="min-h-0 space-y-4 overflow-y-auto p-4 text-xs leading-relaxed">
-          <p className="text-muted-foreground">What happens if a material delivery is late? Compare your stock buffer, machine stoppages and a backup supplier in your current layout.</p>
-          <section className="space-y-2" aria-labelledby="supply-material-heading">
-          <h3 id="supply-material-heading" className="text-sm font-bold">1. Choose the delayed material</h3>
-          <label className="block">
-            <span className="sr-only">Material</span>
-            <select aria-label="Material" className="w-full rounded-md border bg-background px-2 py-2 text-sm" value={materialId} onChange={(e) => setMaterial(e.target.value)}>
-              {MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <div><p className="text-muted-foreground">Supplier</p><p className="font-semibold">{material.supplier}</p></div>
-            <div><p className="text-muted-foreground">Stock covers</p><p className="font-semibold">{material.inventoryDays} days of demand</p></div>
-          </div>
-          <p className="text-muted-foreground">Used by {categoryNames}. <span className="font-semibold text-foreground">{affected} of {categories.length} stations</span> in this layout depend on {material.name.toLowerCase()}.</p>
-          </section>
-          <section className="space-y-2 border-t pt-3" aria-labelledby="supply-delay-heading">
-          <h3 id="supply-delay-heading" className="text-sm font-bold">2. Set the delivery delay</h3>
-          <label className="block">
-            <span className="flex justify-between text-muted-foreground"><span>Delivery delay</span><span className="font-semibold text-foreground">{delayDays} days</span></span>
-            <input aria-label="Delivery delay" aria-describedby="supply-stock-buffer" type="range" min={0} max={MAX_DELAY_DAYS} value={delayDays} onChange={(e) => setDelay(Number(e.target.value))} className="w-full accent-primary" />
-          </label>
-          <div className="flex justify-between text-[10px] text-muted-foreground"><span>On time · 0 days</span><span>{MAX_DELAY_DAYS} days late</span></div>
-          <p id="supply-stock-buffer" className="bg-muted/50 px-2 py-1.5 tabular-nums">{delayDays} days late − {material.inventoryDays} days of stock = <strong>{result.shortageDays} shortage days</strong> (minimum 0).</p>
-          <p className="text-muted-foreground">{short ? 'The stock buffer runs out before the delivery arrives.' : 'Existing stock covers this delay. No stations need to stop.'}</p>
-          </section>
-
-          <section className="space-y-2 border-t pt-3" aria-labelledby="supply-alternative-heading">
-            <h3 id="supply-alternative-heading" className="text-sm font-bold">3. Try a backup supplier</h3>
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="supply-alternative" className="font-semibold">Use {material.alternativeSupplier}</label>
-              <Switch id="supply-alternative" checked={useAlternative} onCheckedChange={setUseAlternative} aria-describedby="supply-alternative-description" />
-            </div>
-            <p id="supply-alternative-description" className="text-muted-foreground">This fictional approved supplier covers {Math.round(ALTERNATIVE_CAPACITY * 100)}% of demand. During a shortage, dependent stations run at 60% instead of stopping. Other stations stay at 100%.</p>
-            {!short && <p className="text-muted-foreground">The backup only affects results when the delay exceeds your stock buffer.</p>}
-          </section>
-
-          <section className="space-y-2 border-t pt-3" aria-labelledby="supply-results-heading">
-            <h3 id="supply-results-heading" className="text-sm font-bold">Impact on your layout</h3>
-            {categories.length === 0 ? <p className="font-semibold">Add machines to your layout to see a station-level impact.</p> : affected === 0 ? <p>No stations in this layout use {material.name.toLowerCase()}, so this delay does not change their capacity.</p> : short ? <p><strong>{affected} dependent stations</strong> {useAlternative ? 'run at 60% with the backup supplier' : 'stop during the shortage'}. The other {categories.length - affected} stations keep running normally.</p> : <p>All {categories.length} stations keep running normally.</p>}
-            {short && affected > 0 && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-primary"><span>No backup: <strong>{baseline.capacityPct}%</strong></span><ArrowRight className="size-3" /><span>With backup: <strong>{alternative.capacityPct}%</strong></span></div>}
-            <p className="text-[11px] text-muted-foreground">Capacity is the equally weighted average of all included stations during the shortage, not a forecast of finished products. Backup reduces the impact, not the shortage duration.</p>
-            <ul className="space-y-1 text-[11px]">
-              <li className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full bg-[var(--feedback-green)]" />Green — normal, 100% station output</li>
-              <li className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full bg-destructive" />Red — stopped due to missing material, 0%</li>
-              <li className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full bg-primary" />Blue — backup supply, 60% station output</li>
-            </ul>
-          </section>
-          <div className="flex items-center justify-between gap-2 border-t pt-3">
-            <p className="text-[10px] text-muted-foreground">Reset keeps your selected material.</p>
-            <Button size="sm" variant="outline" onClick={reset}><RotateCcw /> Reset scenario</Button>
-          </div>
-          <p className="text-[10px] text-muted-foreground">Demo only: fictional suppliers, fixed stock buffers and assumed material-to-station links. No live orders, delivery routes or real production data. Your layout and saved project are never changed.</p>
+      {!collapsed && <>
+        <div className="shrink-0 border-b bg-muted/40 px-3 py-2">
+          <p className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Mock demo · one production period</p>
+          <dl aria-label="Material balance" aria-live="polite" className="grid grid-cols-3 gap-2">
+            <div className="col-span-3 flex items-baseline justify-between gap-3"><dt className="text-sm font-bold">Does the material cover the plan?</dt><dd className="text-3xl font-bold tabular-nums text-primary">{number(result.coverage)}%</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Need</dt><dd className="text-xl font-bold tabular-nums">{number(result.required)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Have</dt><dd className="text-xl font-bold tabular-nums">{number(result.available)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Missing</dt><dd className={`text-xl font-bold tabular-nums ${result.deficit > 0 ? 'text-destructive' : ''}`}>{number(result.deficit)}</dd></div>
+          </dl>
+          <p className="mt-1 text-xs">{result.deficit > 0 ? `You need ${number(result.deficit)} more units of ${material.name.toLowerCase()}.` : 'Enough material. No shortage.'}</p>
         </div>
-        </>
-      )}
+        <div className="min-h-0 space-y-3 overflow-y-auto p-3 text-xs leading-relaxed">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" aria-label="Run Demo Scenario" onClick={() => { state.runDemo(); setCollapsed(false) }}><Play /> Try +50% demand</Button>
+            {onOpenSimulation && <Button size="sm" variant="outline" onClick={onOpenSimulation}><Box /> View in 3D</Button>}
+          </div>
+          <section className="space-y-2" aria-label="Scenario controls">
+            <div className="grid grid-cols-2 gap-2">
+            <label className="block font-semibold">What changes?
+              <select aria-label="Scenario" value={state.scenario} onChange={(event) => state.setScenario(event.target.value as ScenarioId)} className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm">
+                {SCENARIOS.map((item) => <option key={item.id} value={item.id}>{item.id === 'increased-demand' ? 'More demand' : item.id === 'material-shortage' ? 'Less material' : 'Supplier delivers less'}</option>)}
+              </select>
+            </label>
+            <label className="block font-semibold">Material
+              <select aria-label="Material" value={state.materialId} onChange={(event) => state.setMaterial(event.target.value)} className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm">
+                {MATERIALS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            </div>
+            <p className="text-muted-foreground">{scenario.description}</p>
+            <label className="block">
+              <span className="flex items-start justify-between gap-3"><span>{state.scenario === 'increased-demand' ? 'Extra demand' : 'Supply lost'}</span><strong className="shrink-0">{state.severity}%</strong></span>
+              <input aria-label="Scenario severity" type="range" min={0} max={MAX_SEVERITY} value={state.severity} onChange={(event) => state.setSeverity(Number(event.target.value))} className="w-full accent-primary" />
+              <span className="flex justify-between text-[10px] text-muted-foreground"><span>No change · 0%</span><span>100%</span></span>
+            </label>
+            <details className="text-muted-foreground">
+            <summary className="cursor-pointer py-1">Stock & calculation</summary>
+            <label className="mt-2 block">
+              <span className="flex justify-between"><span>Available inventory</span><strong>{state.inventory} units</strong></span>
+              <input aria-label="Available inventory" type="range" min={0} max={MAX_INVENTORY} value={state.inventory} onChange={(event) => state.setInventory(Number(event.target.value))} className="w-full accent-primary" />
+            </label>
+            <p className="bg-muted/40 px-2 py-1.5 text-[11px]">Supply {number(result.supplierSupply)}{result.alternativeSupply > 0 ? ` + backup ${number(result.alternativeSupply)}` : ''} + stock {number(result.inventory)} = <strong>{number(result.available)} available units</strong>. Normal demand and supplier capacity: 100 units each.</p>
+            </details>
+          </section>
+
+          <section className="space-y-2 border-t pt-2" aria-label="Station impact">
+            <p><strong>{affected.length} stations</strong> use {material.name.toLowerCase()}.</p>
+            {affected.length === 0 && <p className="text-muted-foreground">No matching stations to highlight.</p>}
+            {selected && status && <div className="border-l-2 border-primary pl-2" aria-label="Selected station impact"><p className="font-semibold">{selected.name ?? selectedType?.name}</p><p>{STATUS_LABELS[status]}: {number(result.coverage)}% of its simulated {material.name.toLowerCase()} requirement is covered.{result.deficit > 0 ? ' A deficit remains for this period.' : ''}</p></div>}
+            <details className="text-muted-foreground"><summary className="cursor-pointer">Station colours</summary>
+            <ul className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+              <li className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-[var(--feedback-green)]" />Green: fully covered</li>
+              <li className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-accent" />Yellow: 90–&lt;100% covered</li>
+              <li className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-destructive" />Red: below 90% covered</li>
+              <li className="flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-full bg-primary" />Blue: covered after action</li>
+            </ul>
+            </details>
+          </section>
+
+          {(result.deficit > 0 || state.actions.length > 0) && <section className="space-y-2 border-t pt-2" aria-labelledby="resilience-actions">
+            <div className="flex items-center justify-between gap-2"><h3 id="resilience-actions" className="text-sm font-bold">How can we fix it?</h3>{state.actions.length > 0 && <Button size="sm" variant="ghost" onClick={state.resetActions}><RotateCcw /> Reset actions</Button>}</div>
+            {state.actions.length > 0 && <p className="font-semibold text-primary">Material covered: {number(baseline.coverage)}% → {number(result.coverage)}%</p>}
+            {ACTIONS.map((action) => {
+              const applied = state.actions.includes(action.id)
+              const preview = simulate({ ...state, actions: [...state.actions, action.id] })
+              return <div key={action.id} className="space-y-1 border-b pb-2 last:border-0">
+                <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h4 className="font-bold">{action.id === 'alternative-supplier' ? 'Backup supplier · +30 units' : action.id === 'safety-stock' ? 'Extra stock · +20 units' : 'Make less now · −20% demand'}</h4><p className="text-primary">{applied ? 'Applied' : `${number(result.coverage)}% → ${number(preview.coverage)}% covered`}</p></div><Button size="sm" variant={applied ? 'secondary' : 'outline'} disabled={applied} aria-label={`Apply ${action.name}`} onClick={() => state.applyAction(action.id)}>{applied ? 'Applied' : 'Apply'}</Button></div>
+                <details className="text-[10px] text-muted-foreground"><summary className="cursor-pointer">Trade-off & details</summary><p>{action.description}{action.id === 'alternative-supplier' ? ` Partner: ${material.alternativeSupplier}.` : ''}</p><p>Trade-off: {action.tradeOff}</p></details>
+              </div>
+            })}
+          </section>}
+          <div className="flex justify-end border-t pt-2"><Button size="sm" variant="outline" onClick={state.reset}><RotateCcw /> Reset simulation</Button></div>
+          <p className="text-[10px] text-muted-foreground">Mock material estimates, not actual production capacity. Your layout stays unchanged.</p>
+        </div>
+      </>}
     </aside>
   )
 }

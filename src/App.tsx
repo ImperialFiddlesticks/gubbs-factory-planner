@@ -107,7 +107,7 @@ function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {
         />
       )}
 
-      <SupplyChainPanel />
+      {!simulationOpen && <SupplyChainPanel onOpenSimulation={() => setSimulationOpen(true)} />}
       {timeEstimatesOpen && <TimeEstimatesDialog open onOpenChange={setTimeEstimatesOpen} />}
       {safetyReportsOpen && floorplan && <SafetyReportsDialog projectId={floorplan.id} open onOpenChange={setSafetyReportsOpen} />}
       {riskOverviewOpen && <RiskOverviewDialog open onOpenChange={setRiskOverviewOpen} />}
