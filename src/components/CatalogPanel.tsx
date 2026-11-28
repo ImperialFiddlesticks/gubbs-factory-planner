@@ -209,8 +209,8 @@ export function CatalogPanel({
   const showLoadingBay = matches('loading bay', 'bay', 'staging area', 'structure')
   const visibleZones = ZONE_KIND_LIST.filter((info) => matches(info.name, 'zone', 'area', info.description))
   const showStructures = showPillar || showWall || showLoadingDock || showLoadingBay
-  const showFloorPlanning = visibleZones.length > 0 || matches('forklift route', 'truck route', 'pedestrian route', 'crossing', 'barrier')
-  const showLogistics = matches('forklift', 'truck', 'parking', 'charging', 'battery', 'pedestrian', 'crossing', 'barrier', 'route')
+  const showFloorPlanning = visibleZones.length > 0 || matches('forklift route', 'truck route', 'pedestrian route', 'crossing', 'barrier', 'access road', 'road')
+  const showLogistics = matches('forklift', 'truck', 'parking', 'charging', 'battery', 'pedestrian', 'crossing', 'barrier', 'route', 'road', 'access')
   // Sections shown, in order; separators go between them while searching.
   const sections = [
     show('machines') && groups.length > 0,
@@ -1063,8 +1063,13 @@ function UtilityItem({ info }: { info: UtilityKindInfo }) {
       ? `On a wall · machines within ${EXIT_MAX_DISTANCE / 1000} m`
       : info.kind === 'extinguisher'
         ? `Machines within ${metres(info.defaultRadius ?? 0)} m walk`
+        : info.kind === 'power' || info.kind === 'water'
+          ? [
+            'Automatic connection to nearest point',
+            info.defaultCapacityKw !== undefined && `${info.defaultCapacityKw} kW`,
+          ].filter(Boolean).join(' · ')
         : [
-          `Reach ${metres(info.defaultRadius ?? 0)} m`,
+          `Coverage ${metres(info.defaultRadius ?? 0)} m`,
           info.defaultCapacityKw !== undefined && `${info.defaultCapacityKw} kW`,
         ]
           .filter(Boolean)
