@@ -53,7 +53,7 @@ export function TruckLogisticsProperties({ id }: { id: string }) {
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div><span className="text-muted-foreground">Model</span><div>{forkliftType?.name ?? 'Unavailable model'}</div></div>
         <div><span className="text-muted-foreground">Rotation</span><div>{forkliftInstance.rotation}°</div></div>
-        {forkliftType?.widthMm && forkliftType.lengthMm && <div className="col-span-2"><span className="text-muted-foreground">Footprint</span><div>{(forkliftType.widthMm / 1000).toFixed(2)} × {(forkliftType.lengthMm / 1000).toFixed(2)} m</div></div>}
+        {forkliftType?.widthMm && forkliftType.lengthMm && <div className="col-span-2"><span className="text-muted-foreground">Footprint</span><div className="font-mono text-xs tabular-nums">{(forkliftType.widthMm / 1000).toFixed(2)} × {(forkliftType.lengthMm / 1000).toFixed(2)} m</div></div>}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field id={`forklift-x-${id}`} label="X position (m)"><CommitInput id={`forklift-x-${id}`} className="h-8" min={-Number.MAX_VALUE} step={0.1} value={forkliftInstance.x / 1000} isValid={Number.isFinite} onCommit={(x) => moveItems([id], Math.round(x * 1000) - forkliftInstance.x, 0)} /></Field>
@@ -75,7 +75,7 @@ export function TruckLogisticsProperties({ id }: { id: string }) {
       <NameField id="forklift-manufacturer" label="Manufacturer" name={truck.manufacturer ?? ''} onCommit={(manufacturer) => updateTruckType(id, { manufacturer: manufacturer || undefined })} />
       <NameField id="forklift-model" label="Model" name={truck.model ?? ''} onCommit={(model) => updateTruckType(id, { model: model || undefined })} />
       <NameField id="forklift-configuration" label="Configuration" name={truck.configuration ?? ''} onCommit={(configuration) => updateTruckType(id, { configuration: configuration || undefined })} />
-      {truck.sourceUrl && <a className="block text-xs text-blue-700 underline" href={truck.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>}
+      {truck.sourceUrl && <a className="block text-xs text-primary underline" href={truck.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>}
       <p className="text-[11px] text-muted-foreground">Blank specifications mean unknown, not zero. Route checks only cover assigned forklifts with the needed data.</p>
     </>}
     {spot && <>

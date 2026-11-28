@@ -87,7 +87,7 @@ export function MapLegend({ gridSize, flagged }: { gridSize: number; flagged: nu
                 </li>
               ))}
             </ul>
-            <p className="mt-2 flex items-center gap-2 border-t pt-2 text-[11px] text-muted-foreground">
+            <p className="mt-2 flex items-center gap-2 border-t pt-2 font-mono text-[11px] tabular-nums text-muted-foreground">
               <span
                 className="h-3.5 w-5 shrink-0 rounded-sm border"
                 style={{

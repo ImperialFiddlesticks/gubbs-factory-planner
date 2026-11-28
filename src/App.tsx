@@ -73,6 +73,73 @@ function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {
   const [catalogCollapsed, setCatalogCollapsed] = useState(false)
   const [propertiesCollapsed, setPropertiesCollapsed] = useState(false)
   const [factoryPropertiesOpen, setFactoryPropertiesOpen] = useState(false)
+  const [layoutChecksRequest, setLayoutChecksRequest] = useState(0)
+
+  const [onboardingStage, setOnboardingStage] = useState<OnboardingStage>(() =>
+    localStorage.getItem(ONBOARDING_SEEN_KEY) === 'true' || !floorplan || machines.length > 0
+      ? null
+      : 'equipment',
+  )
+
+  const activeOnboardingStage =
+    onboardingStage === 'equipment' && machines.length > 0 ? 'machine-tip' : onboardingStage
+
+  const onboardingBaseline = useRef<{ machine: MachineInstance; selectedIds: string[] } | null>(null)
+
+  useEffect(() => {
+    if (onboardingStage === 'equipment' && localStorage.getItem(ONBOARDING_SEEN_KEY) !== 'true') {
+      localStorage.setItem(ONBOARDING_SEEN_KEY, 'true')
+    }
+  }, [onboardingStage])
+
+  useEffect(() => {
+    if (onboardingStage !== 'equipment' || machines.length === 0 || onboardingBaseline.current) return
+    onboardingBaseline.current = { machine: machines[0], selectedIds }
+  }, [onboardingStage, machines, selectedIds])
+
+  useEffect(() => {
+    if (activeOnboardingStage !== 'machine-tip' || !onboardingBaseline.current) return
+    const baseline = onboardingBaseline.current
+    const machine = machines.find((item) => item.id === baseline.machine.id)
+    const selectedMachine = selectedIds.some((id) => machines.some((item) => item.id === id))
+
+    if (!machine || machine !== baseline.machine || (selectedIds !== baseline.selectedIds && selectedMachine)) {
+      onboardingBaseline.current = null
+      setOnboardingStage(null)
+    }
+  }, [activeOnboardingStage, machines, selectedIds])
+
+  function openHelp() {
+    setCatalogCollapsed(false)
+
+    if (machines.length === 0) {
+      onboardingBaseline.current = null
+      setOnboardingStage('equipment')
+      return
+    }
+
+    const machine = machines.find((item) => selectedIds.includes(item.id)) ?? machines[0]
+    onboardingBaseline.current = { machine, selectedIds }
+    setOnboardingStage('machine-tip')
+  }
+
+  function skipOnboarding() {
+    onboardingBaseline.current = null
+    setOnboardingStage(null)
+  }
+
+  function openNotifications() {
+    setFactoryPropertiesOpen(false)
+    setPropertiesCollapsed(false)
+    setLayoutChecksRequest((request) => request + 1)
+  }
+
+  const onboardingMessage =
+    activeOnboardingStage === 'equipment'
+      ? 'Time to create your factory. Start by adding equipment from the left sidebar.'
+      : activeOnboardingStage === 'machine-tip'
+        ? 'Try dragging equipment onto the floor. Select a machine to edit its properties.'
+        : null
 
   return (
     <div className={`planner-shell${catalogCollapsed ? ' catalog-collapsed' : ''}${propertiesCollapsed ? ' properties-collapsed' : ''}`}>
@@ -86,6 +153,7 @@ function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {
           onOpenHelp()
         }}
         onOpenSimulation={() => setSimulationOpen(true)}
+        onOpenNotifications={openNotifications}
         onOpenTimeEstimates={() => setTimeEstimatesOpen(true)}
         onOpenSafetyReports={() => setSafetyReportsOpen(true)}
         onOpenRiskOverview={() => setRiskOverviewOpen(true)}
@@ -116,6 +184,7 @@ function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {
         showFactoryProperties={factoryPropertiesOpen}
         collapsed={propertiesCollapsed}
         onToggle={() => setPropertiesCollapsed((collapsed) => !collapsed)}
+        layoutChecksRequest={layoutChecksRequest}
       />
 
     </div>

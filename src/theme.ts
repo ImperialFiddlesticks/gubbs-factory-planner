@@ -1,5 +1,5 @@
-// Saab palette for the Konva canvas. Konva draws to <canvas> and cannot read
-// CSS variables, so these mirror the --saab-* values in index.css. Keep in sync.
+// Keep machine, zone, utility, and working-clearance colours separate from UI tokens.
+// Only neutral canvas surfaces and the text font follow the Foundry interface theme.
 export const COLORS = {
   charcoal: '#34322e',
   blue: '#004c97',
@@ -18,13 +18,12 @@ export const COLORS = {
   charcoal900: '#262523',
   charcoal600: '#53504c',
   charcoal500: '#5a5751',
-  // Friendly warm neutrals (design rework); mirror the --warm-* values in index.css.
-  warm50: '#fbf9f5',
-  warm100: '#f5f1ea',
-  warm200: '#efeae1',
-  warm300: '#e6e0d4',
-  warm400: '#d6cebf',
-  warm700: '#6b665d',
+  warm50: '#fcfcfa',
+  warm100: '#f7f2e8',
+  warm200: '#f1eee7',
+  warm300: '#e6e5e0',
+  warm400: '#cfd3d0',
+  warm700: '#55616a',
   amberText: '#9a5800',
   // Comments: a friendly chat-app blue for open threads, a soft mint for resolved ones.
   // Mirror --chat-blue / --chat-green in index.css.
@@ -46,16 +45,17 @@ export function mixColours(a: string, b: string, t: number): string {
   return `#${ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, '0')).join('')}`
 }
 
-/** Font for canvas text; Konva cannot read CSS, so this mirrors --font-sans. */
-export const CANVAS_FONT = "'Nunito', Arial, Helvetica, sans-serif"
+/** Font for canvas text; Konva cannot read CSS variables. */
+export const CANVAS_FONT = "'Inter', Arial, Helvetica, sans-serif"
+export const CANVAS_MONO_FONT = "'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace"
 
 export const CANVAS = {
-  background: COLORS.warm200, // calm sand backdrop around the floor
-  floor: '#fffdf8', // warm white floor
+  background: COLORS.warm200,
+  floor: '#fcfcfa',
   floorShadow: COLORS.charcoal,
   floorStroke: '#7a7368', // thick, soft building outline
-  grid: '#f0ebe1', // minor lines (grid size)
-  gridMajor: '#e2dacb', // every metre
+  grid: '#efede7',
+  gridMajor: '#e6e5e0',
   machineFill: COLORS.blue,
   machineStroke: COLORS.blueDark,
   machineLabel: COLORS.white,

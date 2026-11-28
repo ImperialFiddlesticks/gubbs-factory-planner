@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { cn } from '@/lib/utils'
 
 interface StepLayoutProps {
@@ -40,10 +41,9 @@ export function StepLayout({
 
   return (
     <form onSubmit={handleSubmit} className="flex h-screen flex-col">
-      <header className="relative z-10 border-b bg-card shadow-soft">
-        <div className="flex h-14 items-center gap-3 px-4">
-          <span className="h-6 w-1 bg-accent" aria-hidden />
-          <span className="text-sm font-semibold tracking-widest uppercase">Factory Planner</span>
+      <header className="foundry-header relative z-10 border-b shadow-soft">
+        <div className="flex h-14 items-center gap-3 px-4 pr-16">
+          <FoundryBrand />
           {onCancel && (
             <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onCancel}>
               <X /> Back to planner
@@ -86,7 +86,7 @@ function Progress({ steps, current }: { steps: string[]; current: number }) {
     <ol className="flex gap-1 px-4 pb-3" aria-label="Progress">
       {steps.map((label, i) => (
         <li key={label} className="flex-1" aria-current={i === current ? 'step' : undefined}>
-          <div className={cn('h-1 rounded-full', i <= current ? 'bg-accent' : 'bg-secondary')} />
+          <div className={cn('h-1 rounded-full', i <= current ? 'bg-primary' : 'bg-secondary')} />
           <span
             className={cn(
               'mt-1.5 block truncate text-xs',

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CommitInput } from '@/components/CommitInput'
 import { CommitText } from '@/components/CommitText'
@@ -27,18 +27,20 @@ import { findTruckLogisticsIssues } from '@/lib/truckLogistics'
 import { commentTargetName, formatCommentTime } from '@/lib/comments'
 import { machineAutoName, machineName } from '@/lib/machineLabels'
 import { usePlanner } from '@/store'
-import { CANVAS } from '@/theme'
 import type { LoadingBay, LoadingDock, MachineInstance, Pillar, Utility, Wall, Zone, ZoneKind } from '@/types'
 
 export function PropertiesPanel({
   showFactoryProperties,
   collapsed,
   onToggle,
+  layoutChecksRequest,
 }: {
   showFactoryProperties: boolean
   collapsed: boolean
   onToggle: () => void
+  layoutChecksRequest: number
 }) {
+  const layoutChecksRef = useRef<HTMLDetailsElement>(null)
   const machines = usePlanner((s) => s.machines)
   const utilities = usePlanner((s) => s.utilities)
   const pillars = usePlanner((s) => s.pillars)
@@ -60,7 +62,14 @@ export function PropertiesPanel({
   const selectedMachine = usePlanner((s) =>
     s.selectedIds.length === 1 ? s.machines.find((machine) => machine.id === s.selectedId) : undefined,
   )
-  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan])
+  useEffect(() => {
+    if (layoutChecksRequest === 0 || collapsed) return
+    const details = layoutChecksRef.current
+    if (!details) return
+    details.open = true
+    details.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [layoutChecksRequest, collapsed])
+  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, floorplan])
   const issues = useMemo(
     () => (floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes) : []),
     [machines, utilities, floorplan, pillars, walls, zones, serviceStations, truckTypes],
@@ -86,7 +95,7 @@ export function PropertiesPanel({
       <Separator className="my-6" />
 
       <section>
-        <details data-guide-target="layout-checks" className="space-y-3">
+        <details ref={layoutChecksRef} className="space-y-3">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             <span>Layout checks</span>
             <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -97,7 +106,7 @@ export function PropertiesPanel({
             <WarningsList issues={issues} />
             <div className="mt-3 space-y-1">
               <div className="text-xs font-medium">Forklift and pedestrian checks · {logisticsIssues.length}</div>
-              {logisticsIssues.map((issue) => <button key={issue.key} type="button" onClick={() => usePlanner.getState().selectMany(issue.ids)} className="block w-full rounded-sm px-1.5 py-1 text-left text-xs text-amber-700 hover:bg-amber-50">{issue.message}</button>)}
+              {logisticsIssues.map((issue) => <button key={issue.key} type="button" onClick={() => usePlanner.getState().selectMany(issue.ids)} className="block w-full rounded-sm px-1.5 py-1 text-left text-xs text-(--amber-text) hover:bg-(--foundry-warning-tint)">{issue.message}</button>)}
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
               Checks cover configured layout geometry and utilities; they are not certified safety validation.
@@ -312,7 +321,7 @@ function CommentsSection() {
               key={comment.id}
               className={cn(
                 'rounded-md border bg-muted/20 p-2.5',
-                selectedCommentId === comment.id && 'border-accent ring-1 ring-accent/40',
+                selectedCommentId === comment.id && 'border-primary ring-1 ring-primary/40',
                 comment.status === 'resolved' && 'opacity-70',
               )}
             >
@@ -404,7 +413,7 @@ function Selection() {
       {floorplan && (
         <div className="properties-highlight rounded-md border p-3">
           <div className="text-sm font-medium">{floorplan.name}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
+          <div className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
             {formatMetres(floorplan.width)} × {formatMetres(floorplan.depth)} × {formatMetres(floorplan.height ?? DEFAULT_FACTORY_HEIGHT_MM)} m
           </div>
           <div className="mt-2 text-xs">
@@ -525,7 +534,7 @@ function WarningsList({ issues }: { issues: LayoutIssue[] }) {
   if (issues.length === 0) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="size-2 rounded-full" style={{ backgroundColor: CANVAS.valid }} />
+        <span className="size-2 rounded-full" style={{ backgroundColor: 'var(--foundry-success)' }} />
         No detected layout issues
       </p>
     )
@@ -561,7 +570,7 @@ function WarningsList({ issues }: { issues: LayoutIssue[] }) {
                   >
                     <span
                       className="mt-1 size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: issue.category === 'space' ? CANVAS.error : CANVAS.warning }}
+                      style={{ backgroundColor: issue.category === 'space' ? 'var(--foundry-error)' : 'var(--foundry-warning)' }}
                     />
                     <span className="min-w-0">
                       <span className="block text-xs">{issue.message}</span>
@@ -600,7 +609,7 @@ function LoadingDockProperties({ dock }: { dock: LoadingDock }) {
       <div>
         <div className="text-sm font-semibold">{dock.name}</div>
         <div className="text-xs text-muted-foreground">
-          Outer boundary · {point ? `${formatMetres(point.x)}, ${formatMetres(point.y)} m` : 'position invalid'}
+          Outer boundary · {point ? <span className="font-mono tabular-nums">{formatMetres(point.x)}, {formatMetres(point.y)} m</span> : 'position invalid'}
         </div>
       </div>
       <Field id="loading-dock-name" label="Name">
@@ -665,7 +674,7 @@ function LoadingDockProperties({ dock }: { dock: LoadingDock }) {
               onClick={() => update(dock.id, { flowDirection: direction.value })}
               className={cn(
                 'rounded-md border px-1.5 py-1 text-xs transition-colors hover:bg-muted',
-                dock.flowDirection === direction.value && 'border-accent bg-accent/15 font-medium',
+                dock.flowDirection === direction.value && 'border-primary bg-primary/10 font-medium',
               )}
             >
               {direction.label}
@@ -1081,7 +1090,7 @@ function ColourSwatches({
             onClick={auto.onPick}
             className={cn(
               'grid size-5 place-items-center rounded-full border border-black/15 text-[9px] font-bold text-white transition-transform hover:scale-110',
-              value === undefined && 'ring-2 ring-accent ring-offset-1 ring-offset-background',
+              value === undefined && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
             )}
             style={{ backgroundColor: auto.colour }}
           >
@@ -1099,7 +1108,7 @@ function ColourSwatches({
             onClick={() => onChange(c.hex)}
             className={cn(
               'size-5 rounded-full border border-black/15 transition-transform hover:scale-110',
-              value === c.hex && 'ring-2 ring-accent ring-offset-1 ring-offset-background',
+              value === c.hex && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
             )}
             style={{ backgroundColor: c.hex }}
           />
@@ -1128,8 +1137,7 @@ function ZoneProperties({ zone }: { zone: Zone }) {
       <div>
         <div className="text-sm font-semibold">{zone.name}</div>
         <div className="text-xs text-muted-foreground">
-          {info.name === 'Area' ? 'Zone' : info.name} · {formatMetres(zone.width)} × {formatMetres(zone.depth)} m ·{' '}
-          {zoneArea(zone)} m²
+          {info.name === 'Area' ? 'Zone' : info.name} · <span className="font-mono tabular-nums">{formatMetres(zone.width)} × {formatMetres(zone.depth)} m · {zoneArea(zone)} m²</span>
         </div>
       </div>
 
@@ -1150,7 +1158,7 @@ function ZoneProperties({ zone }: { zone: Zone }) {
               title={k.description}
               className={cn(
                 'rounded-md border px-1.5 py-1 text-xs transition-colors hover:bg-muted',
-                zone.kind === k.kind && 'border-accent bg-accent/15 font-medium',
+                zone.kind === k.kind && 'border-primary bg-primary/10 font-medium',
               )}
             >
               {k.kind === 'area' ? 'Zone' : k.name}
@@ -1529,7 +1537,7 @@ function PropertyValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="font-medium">{value}</div>
+      <div className="font-mono text-[11px] font-medium tabular-nums">{value}</div>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { machineTypeFor } from '@/data/catalog'
 import { floorCorners } from '@/lib/floorShapes'
 import { bodyRect, boxToRect, pillarBox, rectCorners, wallBox } from '@/lib/geometry'
@@ -257,7 +258,8 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
       className="theme-dark fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-background p-0 text-foreground"
     >
       <div className="flex h-full min-h-0 flex-col">
-        <header className="flex flex-wrap items-center gap-2 border-b p-3 sm:px-5">
+        <header className="foundry-header flex flex-wrap items-center gap-3 border-b p-3 pr-16 sm:px-5 sm:pr-16">
+          <FoundryBrand />
           <h1 id="simulation-title" className="mr-auto text-sm font-semibold">Factory simulation</h1>
           <Button variant={workerMode ? 'secondary' : 'outline'} size="sm" aria-pressed={workerMode} onClick={() => setWorkerMode((value) => !value)}>Worker view</Button>
           {!workerMode && <>
@@ -269,6 +271,7 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
           </>}
           <Button variant="outline" size="sm" onClick={onClose}>Back to planner</Button>
         </header>
+        <div className="relative min-h-0 flex-1 bg-(--foundry-charcoal)">
         {workerMode ? <div className="min-h-0 flex-1"><WorkerView floor={floor} /></div> : <>
         <div className={`relative min-h-0 flex-1 bg-[#132431] ${resilience.open ? 'sm:mr-[426px]' : ''}`}>
           <canvas
@@ -311,9 +314,9 @@ export function SimulationView({ floor, onClose }: { floor: Floorplan; onClose: 
           {!paths.length && <p className="pointer-events-none absolute inset-x-3 top-3 text-center text-sm text-white">Place a conveyor or draw a pedestrian or forklift route to start playback.</p>}
         </div>
         <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t px-4 py-3 text-xs">
-          <span style={{ color: colors.material }}>Material · {distance('material')} m</span>
-          <span style={{ color: colors.worker }}>Pedestrians · {distance('worker')} m</span>
-          <span style={{ color: colors.truck }}>Forklifts · {distance('truck')} m</span>
+          <span className="font-mono tabular-nums" style={{ color: colors.material }}>Material · {distance('material')} m</span>
+          <span className="font-mono tabular-nums" style={{ color: colors.worker }}>Pedestrians · {distance('worker')} m</span>
+          <span className="font-mono tabular-nums" style={{ color: colors.truck }}>Forklifts · {distance('truck')} m</span>
           {crossings.length > 0 && <span className="text-pink-300">◆ Truck and pedestrian crossing</span>}
           {heat && <span>Yellow to red · more route passes per m²</span>}
           <label className="ml-auto flex items-center gap-2">

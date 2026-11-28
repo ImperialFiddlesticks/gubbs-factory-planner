@@ -4,9 +4,10 @@ import { useSupplyChain } from '@/lib/supplyChainStore'
 import { Button } from '@/components/ui/button'
 import { GoalCounter } from '@/components/GoalCounter'
 import { ProjectSwitcher } from '@/components/ProjectSwitcher'
+import { FoundryBrand } from '@/components/FoundryBrand'
 import { DEFAULT_FACTORY_HEIGHT_MM } from '@/data/defaults'
 import { useSyncExternalStore } from 'react'
-import { CircleHelp, Volume2, VolumeX } from 'lucide-react'
+import { Bell, CircleHelp, Volume2, VolumeX } from 'lucide-react'
 import { isMuted, playSound, setMuted, subscribeMuted } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 import { usePlanner } from '@/store'
@@ -20,6 +21,7 @@ interface TopBarProps {
   onOpenRiskOverview: () => void
   onOpenFactoryProperties: () => void
   onOpenHelp: () => void
+  onOpenNotifications: () => void
 }
 
 export function TopBar({
@@ -29,17 +31,15 @@ export function TopBar({
   onOpenSafetyReports,
   onOpenRiskOverview,
   onOpenFactoryProperties,
-  onOpenHelp
+  onOpenHelp,
+  onOpenNotifications,
 }: TopBarProps) {
   const [simulationMenuOpen, setSimulationMenuOpen] = useState(false)
   const floorplan = usePlanner((s) => s.floorplan)
 
   return (
-    <header className="theme-chrome planner-topbar relative z-10 col-span-3 flex h-14 items-center gap-6 border-b bg-card px-4 shadow-soft">
-      <div className="flex items-center gap-3">
-        <span className="h-6 w-1 bg-accent" aria-hidden />
-        <h1 className="text-sm font-semibold tracking-widest uppercase">Factory Planner</h1>
-      </div>
+    <header className="foundry-header planner-topbar relative z-10 col-span-3 flex h-14 items-center gap-6 border-b px-4 pr-16 shadow-soft">
+      <FoundryBrand />
 
       {floorplan && <ProjectSwitcher onNewProject={onNewFloor} />}
 
@@ -49,7 +49,7 @@ export function TopBar({
           onClick={onOpenFactoryProperties}
           aria-label="Open factory properties"
           title="Edit factory dimensions"
-          className="whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="whitespace-nowrap rounded-md px-2 py-1 font-mono text-sm font-medium tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {formatMetres(floorplan.width)} × {formatMetres(floorplan.depth)} × {formatMetres(floorplan.height ?? DEFAULT_FACTORY_HEIGHT_MM)} m
         </button>
@@ -78,6 +78,16 @@ export function TopBar({
       >
         <CircleHelp className="size-4" aria-hidden />
         Help
+      </button>
+      <button
+        type="button"
+        onClick={onOpenNotifications}
+        aria-label="Notifications"
+        title="Open layout checks"
+        className="relative grid size-8 shrink-0 place-items-center rounded-full border bg-card text-foreground shadow-soft transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Bell className="size-4" aria-hidden />
+        <span className="absolute top-1 right-1 size-2 rounded-full bg-(--foundry-info) ring-2 ring-(--foundry-charcoal)" aria-hidden />
       </button>
     </header>
   )

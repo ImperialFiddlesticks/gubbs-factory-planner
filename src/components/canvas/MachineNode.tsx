@@ -15,7 +15,7 @@ import { machineName, machineShortName } from '@/lib/machineLabels'
 import type { Need } from '@/lib/validation'
 import { usePlanner } from '@/store'
 import { stationColour } from '@/data/machineColours'
-import { CANVAS, COLORS, CANVAS_FONT, mixColours } from '@/theme'
+import { CANVAS, COLORS, CANVAS_FONT, CANVAS_MONO_FONT, mixColours } from '@/theme'
 import type { MachineInstance, Rotation } from '@/types'
 
 export type Outline = 'none' | 'selected' | 'valid' | 'invalid'
@@ -598,7 +598,7 @@ export function MachineBody({
                 />
                 {showDims && (
                     <Text
-                        fontFamily={CANVAS_FONT}
+                        fontFamily={CANVAS_MONO_FONT}
                         x={-textW / 2}
                         y={nameSize * 0.35}
                         width={textW}

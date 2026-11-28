@@ -6,7 +6,7 @@ import { clickItem, dragGroup, pressItem, setCursor, type DragState } from '@/co
 import { SCALE } from '@/constants'
 import { wallBox, wallLength } from '@/lib/geometry'
 import { usePlanner } from '@/store'
-import { CANVAS, CANVAS_FONT, COLORS } from '@/theme'
+import { CANVAS, CANVAS_MONO_FONT, COLORS } from '@/theme'
 import type { Point, Wall } from '@/types'
 
 type WallShape = Pick<Wall, 'start' | 'end' | 'thickness'>
@@ -141,7 +141,7 @@ export function WallBody({
               shadowBlur={10}
               shadowOffsetY={3}
             />
-            <Text fontFamily={CANVAS_FONT} text={metres(wallLength(wall))} fontSize={12} fontStyle="bold" padding={5} fill={COLORS.charcoal} />
+            <Text fontFamily={CANVAS_MONO_FONT} text={metres(wallLength(wall))} fontSize={12} fontStyle="bold" padding={5} fill={COLORS.charcoal} />
           </Label>
         </Group>
       )}

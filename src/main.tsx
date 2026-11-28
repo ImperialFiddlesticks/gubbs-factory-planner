@@ -18,11 +18,15 @@ function renderApp() {
 /** Longest wait for the web font before rendering anyway, ms. */
 const FONT_TIMEOUT_MS = 1500
 
-// The Konva canvas measures text when it is first drawn and cannot pick up a font that
-// arrives later, so wait (briefly) for Nunito before the first render.
+// The Konva canvas measures text when it is first drawn, so wait briefly for its fonts.
 async function waitForFonts() {
   if (!('fonts' in document)) return
-  const loads = Promise.all(['400 12px Nunito', '700 12px Nunito'].map((font) => document.fonts.load(font)))
+  const loads = Promise.all([
+    '400 12px Inter',
+    '600 12px Inter',
+    '600 12px "Space Grotesk"',
+    '400 12px "IBM Plex Mono"',
+  ].map((font) => document.fonts.load(font)))
   await Promise.race([loads, new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))]).catch(() => {})
 }
 
