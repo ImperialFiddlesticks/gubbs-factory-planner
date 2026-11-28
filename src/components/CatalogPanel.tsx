@@ -538,8 +538,8 @@ function MachineItem({ type }: { type: MachineType }) {
     >
       <TileThumbnail typeId={type.id} />
       <span className="mt-1.5 block truncate px-1 text-[13px] leading-tight font-bold">{shortCatalogName(type.id)}</span>
-      <span className="mb-0.5 block px-1 font-mono text-[11px] tabular-nums text-muted-foreground">
-        <span className="font-mono tabular-nums">{metres(type.width)} × {metres(type.depth)} m</span>
+      <span className="mb-0.5 block px-1 pr-7 font-mono text-[11px] tabular-nums text-muted-foreground">
+        {metres(type.width)} × {metres(type.depth)} m
       </span>
       {active && <PlacingRibbon />}
     </button>
@@ -988,21 +988,25 @@ function TruckInfrastructure() {
         <div className="space-y-1 px-2 pb-2">
           {customTypes.map((type) => {
             const placeable = type.widthMm !== null && type.widthMm > 0 && type.lengthMm !== null && type.lengthMm > 0
-            return <button key={type.id} type="button" disabled={!placeable} aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 text-left disabled:opacity-50', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
-              <Truck className="size-4 shrink-0 text-primary" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name}</span>
-              <span className="text-[10px] text-muted-foreground">{placeable ? 'Place' : 'Set dimensions'}</span>
-            </button>
+            return <CatalogOption key={type.id} label={type.name} explanation="Select this saved model to add another forklift of the same type. It needs valid length and width before it can be placed." >
+              <button type="button" disabled={!placeable} aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 pr-9 text-left disabled:opacity-50', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
+                <Truck className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name}</span>
+                <span className="text-[10px] text-muted-foreground">{placeable ? 'Place' : 'Set dimensions'}</span>
+              </button>
+            </CatalogOption>
           })}
         </div>
       </details>}
       {placedModels.length > 0 && <div className="space-y-1">
         <div className="px-1 text-xs font-medium text-muted-foreground">Models in this project</div>
-        {placedModels.map(({ type, count }) => <button key={type.id} type="button" aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 text-left', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary"><Truck className="size-4" aria-hidden /></span>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name} ×{count}</span>
-          <span className="text-[10px] text-muted-foreground">Place</span>
-        </button>)}
+        {placedModels.map(({ type, count }) => <CatalogOption key={type.id} label={type.name} explanation="Select this model to add another forklift of the same type to the floor plan.">
+          <button type="button" aria-pressed={placing?.kind === 'forklift' && placing.typeId === type.id} onClick={() => startPlacingForklift(type.id)} className={cn(cardClass, 'flex items-center gap-2 py-2 pr-9 text-left', placing?.kind === 'forklift' && placing.typeId === type.id && activeClass)}>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/10 text-primary"><Truck className="size-4" aria-hidden /></span>
+            <span className="min-w-0 flex-1 truncate text-xs font-medium">{type.name} ×{count}</span>
+            <span className="text-[10px] text-muted-foreground">Place</span>
+          </button>
+        </CatalogOption>)}
       </div>}
       {(Object.entries(FORKLIFT_CATEGORY_NAMES) as [ForkliftCategory, string][]).map(([category, label]) => {
         const presets = FORKLIFT_PRESETS.filter((preset) => preset.category === category).slice(0, 1)
@@ -1012,16 +1016,18 @@ function TruckInfrastructure() {
             {presets.length === 0 ? <p className="text-[11px] text-muted-foreground">No verified preset is available yet.</p> : presets.map((preset) => {
               const { presetId, ...type } = preset
               const active = placing?.kind === 'forklift' && (placing.typeId === presetId || truckTypes.some((item) => item.id === placing.typeId && item.sourceUrl === preset.sourceUrl))
-              return <div key={presetId} className={cn(cardClass, 'py-2', active && activeClass)}>
-                <button type="button" aria-pressed={active} className="w-full text-left" onClick={() => startPlacingForklift(presetId, type)}>
-                  <span className="block text-xs font-medium">{preset.name} · place</span>
-                  <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">{preset.widthMm ?? '—'} × {preset.lengthMm ?? '—'} mm · {preset.loadCapacityKg ?? '—'} kg</span>
-                  <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">Turning {preset.turningRadiusMm ?? 'not listed'} mm · aisle {preset.minimumAisleWidthMm ?? 'not listed'} mm</span>
-                  {active && <Badge className="mt-1">Placing · click multiple locations</Badge>}
-                </button>
-                <div className="mt-1 flex items-center justify-between">
-                  <a className="text-[11px] text-primary underline" href={preset.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>
-                  <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => addTruckType(type)}>Create editable copy</button>
+              return <CatalogOption key={presetId} label={preset.name} explanation="This preset includes sourced dimensions and turning information. Use it to plan forklift clearances and routes, or create an editable copy.">
+                <div className={cn(cardClass, 'py-2 pr-9', active && activeClass)}>
+                  <button type="button" aria-pressed={active} className="w-full text-left" onClick={() => startPlacingForklift(presetId, type)}>
+                    <span className="block text-xs font-medium">{preset.name} · place</span>
+                    <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">{preset.widthMm ?? '—'} × {preset.lengthMm ?? '—'} mm · {preset.loadCapacityKg ?? '—'} kg</span>
+                    <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">Turning {preset.turningRadiusMm ?? 'not listed'} mm · aisle {preset.minimumAisleWidthMm ?? 'not listed'} mm</span>
+                    {active && <Badge className="mt-1">Placing · click multiple locations</Badge>}
+                  </button>
+                  <div className="mt-1 flex items-center justify-between">
+                    <a className="text-[11px] text-primary underline" href={preset.sourceUrl} target="_blank" rel="noreferrer">Specification source</a>
+                    <button type="button" className="text-[11px] text-muted-foreground underline" onClick={() => addTruckType(type)}>Create editable copy</button>
+                  </div>
                 </div>
               </CatalogOption>
             })}

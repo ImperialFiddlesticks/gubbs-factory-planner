@@ -62,7 +62,7 @@ export function TopBar({
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm">Simulation</Button></PopoverTrigger>
           <PopoverContent align="end" className="flex w-52 flex-col gap-1 p-2">
             <Button variant="ghost" className="justify-start" onClick={() => { setSimulationMenuOpen(false); onOpenSimulation() }}>3D &amp; simulation</Button>
-            <Button variant="ghost" className="justify-start" onClick={() => { setSimulationMenuOpen(false); useSupplyChain.getState().setOpen(true) }}>Supply chain</Button>
+            <Button variant="ghost" className="justify-start" onClick={() => { setSimulationMenuOpen(false); useSupplyChain.getState().setOpen(true) }}>Production resilience</Button>
             <Button variant="ghost" className="justify-start" onClick={() => { setSimulationMenuOpen(false); onOpenTimeEstimates() }}>Time estimates</Button>
           </PopoverContent>
         </Popover>

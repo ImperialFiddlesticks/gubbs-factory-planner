@@ -276,15 +276,6 @@ function PlanMetricList({ rows, planIndex }: { rows: MetricRow[]; planIndex: num
   </dl>
 }
 
-function Cell({ value, best }: { value: string; best: boolean }) {
-  return (
-    <td className={cn('py-2 font-mono tabular-nums', best && 'font-semibold text-(--feedback-green)')}>
-      <span className="inline-flex items-center gap-1">
-        {value}
-        {best && <Check className="size-4" aria-label="better" />}
-      </span>
-    </td>
-  )
 function FactorySummaries({
   projects,
   rows,

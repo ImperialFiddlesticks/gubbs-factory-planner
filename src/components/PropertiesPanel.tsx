@@ -69,7 +69,7 @@ export function PropertiesPanel({
     details.open = true
     details.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [layoutChecksRequest, collapsed])
-  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, floorplan])
+  const logisticsIssues = useMemo(() => findTruckLogisticsIssues({ truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan }), [truckTypes, utilities, parkingSpots, serviceStations, truckRoutes, pedestrianRoutes, pedestrianCrossings, safetyBarriers, machines, pillars, walls, loadingBays, loadingDocks, floorplan])
   const issues = useMemo(
     () => (floorplan ? findLayoutIssues(machines, utilities, floorplan, { pillars, walls, zones }, serviceStations, truckTypes) : []),
     [machines, utilities, floorplan, pillars, walls, zones, serviceStations, truckTypes],
@@ -95,7 +95,7 @@ export function PropertiesPanel({
       <Separator className="my-6" />
 
       <section>
-        <details ref={layoutChecksRef} className="space-y-3">
+        <details ref={layoutChecksRef} data-guide-target="layout-checks" className="space-y-3">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             <span>Layout checks</span>
             <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">

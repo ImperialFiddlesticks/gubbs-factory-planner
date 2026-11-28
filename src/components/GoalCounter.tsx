@@ -113,8 +113,8 @@ function WarningsMenu({ issues, onOpenRiskOverview, onOpenSafetyReports }: Safet
           aria-label={count === 0 ? 'No warnings' : `${count} ${count === 1 ? 'warning' : 'warnings'}: show the list`}
           title={count === 0 ? 'All checks pass' : 'Show all warnings'}
           className={cn(
-            'flex items-center gap-1 rounded-full px-2 py-1 text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            count > 0 ? 'text-(--amber-text)' : 'text-muted-foreground',
+            'flex items-center gap-1 rounded-full px-2 py-1 font-mono text-sm tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            count > 0 ? 'text-(--foundry-warning)' : 'text-muted-foreground',
             open && 'bg-muted',
           )}
         >
@@ -184,8 +184,8 @@ function IssueRow({ issue, onGo }: { issue: LayoutIssue; onGo: () => void }) {
     <>
       <span
         className={cn(
-          'flex items-center gap-1 font-mono text-sm tabular-nums',
-          warnings > 0 ? 'text-(--foundry-warning)' : 'text-muted-foreground',
+          'mt-0.5 grid size-5 shrink-0 place-items-center rounded-full',
+          issue.category === 'space' ? 'bg-destructive/12 text-destructive' : 'bg-(--foundry-warning)/12 text-(--foundry-warning)',
         )}
         aria-hidden
       >

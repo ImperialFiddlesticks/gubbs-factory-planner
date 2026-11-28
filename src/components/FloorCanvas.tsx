@@ -48,7 +48,7 @@ import { CommentBubble } from '@/components/CommentBubble'
 import { MapLegend } from '@/components/MapLegend'
 import { SupplyChainOverlay } from '@/components/canvas/SupplyChainOverlay'
 import { playSound } from '@/lib/sound'
-import { usePlanner, type Placing } from '@/store'
+import { usePlanner, type Placing, type PlannerState } from '@/store'
 import { CANVAS, CANVAS_MONO_FONT } from '@/theme'
 import type { Floorplan, ForkliftInstance, LoadingBay, LoadingDock, MachineInstance, Pillar, Point, TruckType, Utility, Wall, Zone, ZoneKind } from '@/types'
 
