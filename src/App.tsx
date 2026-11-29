@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CatalogPanel } from '@/components/CatalogPanel'
 import { ComparePage } from '@/components/compare/ComparePage'
 import { FloorCanvas } from '@/components/FloorCanvas'
@@ -54,12 +54,53 @@ function App() {
         : screen === 'wizard' ? <Wizard onCreated={() => setGuideRequested(true)} />
           : screen === 'compare' ? <ComparePage />
             : <Planner onOpenHelp={() => setGuideRequested(true)} />}
+      <GlobalGripenCursor />
       <QuickGuide open={guideOpen} onOpenChange={handleGuideOpenChange} onStartTour={startGuidedTour} />
       {tourActive && screen === 'planner' && (
         <GuidedTour stepIndex={tourStep} onStepChange={setTourStep} onClose={closeGuidedTour} />
       )}
     </>
   )
+}
+
+function GlobalGripenCursor() {
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (!image) return
+
+    document.body.classList.add('gripen-cursor-global')
+    const move = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      const canvas = target?.closest('.konvajs-content')?.closest('.planner-canvas')
+      const cursorMode = canvas?.getAttribute('data-cursor-mode')
+      const keepHandCursor = cursorMode === 'hand' || cursorMode === 'grabbing'
+
+      image.style.visibility = keepHandCursor ? 'hidden' : 'visible'
+      if (!keepHandCursor) image.style.transform = `translate3d(${event.clientX - 9}px, ${event.clientY - 9}px, 0)`
+    }
+    const leaveDocument = (event: PointerEvent) => {
+      if (!event.relatedTarget) image.style.visibility = 'hidden'
+    }
+
+    document.addEventListener('pointermove', move, true)
+    document.addEventListener('pointerout', leaveDocument, true)
+    return () => {
+      document.removeEventListener('pointermove', move, true)
+      document.removeEventListener('pointerout', leaveDocument, true)
+      document.body.classList.remove('gripen-cursor-global')
+    }
+  }, [])
+
+  return <img
+    ref={imageRef}
+    src="/gripen-cursor.png"
+    alt=""
+    aria-hidden="true"
+    draggable={false}
+    className="global-gripen-cursor"
+  />
 }
 
 function Planner({ onOpenHelp }: { onOpenHelp: () => void }) {

@@ -380,7 +380,31 @@ input[type="number"] {
     .animate-goal-pop { animation: none; }
 }
 
-.gripen-cursor-active .konvajs-content,
-.gripen-cursor-active canvas {
+.global-gripen-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 51px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+  will-change: transform;
+  z-index: 2147483647;
+}
+
+body.gripen-cursor-global,
+body.gripen-cursor-global * {
   cursor: none !important;
+}
+
+body.gripen-cursor-global .planner-canvas[data-cursor-mode='hand'] .konvajs-content,
+body.gripen-cursor-global .planner-canvas[data-cursor-mode='hand'] canvas {
+  cursor: grab !important;
+}
+
+body.gripen-cursor-global .planner-canvas[data-cursor-mode='grabbing'] .konvajs-content,
+body.gripen-cursor-global .planner-canvas[data-cursor-mode='grabbing'] canvas {
+  cursor: grabbing !important;
 }
