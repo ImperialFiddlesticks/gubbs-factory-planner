@@ -115,20 +115,25 @@ export function LoadingDockGlyph({
         const ny = span.inward.y
         const ax = -ny
         const ay = nx
-        const arrow = (direction: 1 | -1, side: number) => (
+        const spanWidthPx = Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) * SCALE * fit
+        const arrowLengthPx = Math.min(16, dock.depthMm * SCALE * fit * 0.75)
+        const arrowHalfLength = arrowLengthPx / (2 * fit)
+        const arrowHeadPx = Math.min(4, arrowLengthPx * 0.3)
+        const arrowStrokePx = Math.min(1.5, arrowLengthPx * 0.16)
+        const arrow = (direction: 1 | -1, sidePx: number) => (
           <Arrow
-            key={`flow-${index}-${direction}-${side}`}
+            key={`flow-${index}-${direction}-${sidePx}`}
             points={[
-              mx + ax * side - nx * direction * (8 / fit),
-              my + ay * side - ny * direction * (8 / fit),
-              mx + ax * side + nx * direction * (8 / fit),
-              my + ay * side + ny * direction * (8 / fit),
+              mx + ax * (sidePx / fit) - nx * direction * arrowHalfLength,
+              my + ay * (sidePx / fit) - ny * direction * arrowHalfLength,
+              mx + ax * (sidePx / fit) + nx * direction * arrowHalfLength,
+              my + ay * (sidePx / fit) + ny * direction * arrowHalfLength,
             ]}
-            pointerLength={4 / fit}
-            pointerWidth={4 / fit}
+            pointerLength={arrowHeadPx / fit}
+            pointerWidth={arrowHeadPx / fit}
             stroke={colour}
             fill={colour}
-            strokeWidth={1.5 / fit}
+            strokeWidth={arrowStrokePx / fit}
             listening={false}
           />
         )
@@ -154,7 +159,7 @@ export function LoadingDockGlyph({
             <Line
               points={points}
               stroke={CANVAS.floor}
-              strokeWidth={10 / fit}
+              strokeWidth={10}
               strokeScaleEnabled={false}
               lineCap="butt"
               hitStrokeWidth={14 / fit}
@@ -162,14 +167,14 @@ export function LoadingDockGlyph({
             <Line
               points={points}
               stroke={colour}
-              strokeWidth={3 / fit}
+              strokeWidth={3}
               strokeScaleEnabled={false}
               lineCap="butt"
               dash={[4 / fit, 3 / fit]}
             />
-            {dock.flowDirection === 'inbound' && arrow(1, 0)}
-            {dock.flowDirection === 'outbound' && arrow(-1, 0)}
-            {dock.flowDirection === 'two-way' && <>{arrow(1, -5 / fit)}{arrow(-1, 5 / fit)}</>}
+            {arrowLengthPx >= 6 && dock.flowDirection === 'inbound' && arrow(1, 0)}
+            {arrowLengthPx >= 6 && dock.flowDirection === 'outbound' && arrow(-1, 0)}
+            {arrowLengthPx >= 6 && dock.flowDirection === 'two-way' && <>{arrow(1, -Math.min(5, spanWidthPx * 0.2))}{arrow(-1, Math.min(5, spanWidthPx * 0.2))}</>}
           </Group>
         )
       })}

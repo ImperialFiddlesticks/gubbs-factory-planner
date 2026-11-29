@@ -938,7 +938,7 @@ function FloorStage({
           lineJoin="round"
           listening={false}
         />
-        <LoadingDockApproachMarkings floorplan={floorplan} docks={liveLoadingDocks} />
+        <LoadingDockApproachMarkings floorplan={floorplan} docks={liveLoadingDocks} fit={fit} />
         {liveLoadingBays.map((bay) => (
           <LoadingBayNode
             key={bay.id}
