@@ -379,3 +379,8 @@ input[type="number"] {
 @media (prefers-reduced-motion: reduce) {
     .animate-goal-pop { animation: none; }
 }
+
+.gripen-cursor-active .konvajs-content,
+.gripen-cursor-active canvas {
+  cursor: none !important;
+}

@@ -64,15 +64,40 @@ export function FloorCanvas({ floorplan }: FloorCanvasProps) {
   const size = useElementSize(containerRef)
   const placing = usePlanner((s) => s.placing)
   const [placementError, setPlacementError] = useState<{ placing: Placing; message: string } | null>(null)
+  const [gripenCursorActive, setGripenCursorActive] = useState(false)
+  const gripenCursorImage = useRef<HTMLImageElement>(null)
+  const gripenCursorPosition = useRef<Point>({ x: 0, y: 0 })
 
   return (
     <main
       ref={containerRef}
       data-guide-target="floor"
-      className="planner-canvas relative min-h-0 min-w-0 overflow-hidden"
+      className={`planner-canvas relative min-h-0 min-w-0 overflow-hidden ${placing && gripenCursorActive ? 'gripen-cursor-active' : ''}`}
       style={{ backgroundColor: CANVAS.background }}
+      onMouseMove={(event) => {
+        const target = event.target
+        if (!(target instanceof Element) || !target.closest('.konvajs-content')) {
+          setGripenCursorActive(false)
+          return
+        }
+        const bounds = event.currentTarget.getBoundingClientRect()
+        gripenCursorPosition.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+        const { x, y } = gripenCursorPosition.current
+        gripenCursorImage.current?.style.setProperty('transform', `translate3d(${x - 9}px, ${y - 9}px, 0)`)
+        setGripenCursorActive(true)
+      }}
+      onMouseLeave={() => setGripenCursorActive(false)}
     >
       {floorplan && size.width > 0 && <FloorStage key={floorplan.id} floorplan={floorplan} size={size} onPlacementError={(message) => { if (placing) setPlacementError({ placing, message }) }} />}
+      {placing && gripenCursorActive && <img
+        ref={gripenCursorImage}
+        src="/gripen-cursor.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="pointer-events-none absolute left-0 top-0 z-50 h-[51px] w-14 select-none object-contain will-change-transform"
+        style={{ transform: `translate3d(${gripenCursorPosition.current.x - 9}px, ${gripenCursorPosition.current.y - 9}px, 0)` }}
+      />}
       <PlacingHint error={placementError?.placing === placing ? placementError.message : null} />
     </main>
   )
@@ -847,7 +872,7 @@ function FloorStage({
     <Stage
       width={size.width}
       height={size.height}
-      style={{ cursor: placing || measuring ? 'crosshair' : panActive ? 'grabbing' : panningEnabled ? 'grab' : undefined }}
+      style={{ cursor: placing ? 'none' : measuring ? 'crosshair' : panActive ? 'grabbing' : panningEnabled ? 'grab' : undefined }}
       onMouseDown={handlePointerDown}
       onTouchStart={handlePointerDown}
       onMouseMove={handlePointerMove}
