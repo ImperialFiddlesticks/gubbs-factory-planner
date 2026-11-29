@@ -64,40 +64,17 @@ export function FloorCanvas({ floorplan }: FloorCanvasProps) {
   const size = useElementSize(containerRef)
   const placing = usePlanner((s) => s.placing)
   const [placementError, setPlacementError] = useState<{ placing: Placing; message: string } | null>(null)
-  const [gripenCursorActive, setGripenCursorActive] = useState(false)
-  const gripenCursorImage = useRef<HTMLImageElement>(null)
-  const gripenCursorPosition = useRef<Point>({ x: 0, y: 0 })
+  const [cursorMode, setCursorMode] = useState<'gripen' | 'hand' | 'grabbing'>('gripen')
 
   return (
     <main
       ref={containerRef}
       data-guide-target="floor"
-      className={`planner-canvas relative min-h-0 min-w-0 overflow-hidden ${placing && gripenCursorActive ? 'gripen-cursor-active' : ''}`}
+      className="planner-canvas relative min-h-0 min-w-0 overflow-hidden"
+      data-cursor-mode={cursorMode}
       style={{ backgroundColor: CANVAS.background }}
-      onMouseMove={(event) => {
-        const target = event.target
-        if (!(target instanceof Element) || !target.closest('.konvajs-content')) {
-          setGripenCursorActive(false)
-          return
-        }
-        const bounds = event.currentTarget.getBoundingClientRect()
-        gripenCursorPosition.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
-        const { x, y } = gripenCursorPosition.current
-        gripenCursorImage.current?.style.setProperty('transform', `translate3d(${x - 9}px, ${y - 9}px, 0)`)
-        setGripenCursorActive(true)
-      }}
-      onMouseLeave={() => setGripenCursorActive(false)}
     >
-      {floorplan && size.width > 0 && <FloorStage key={floorplan.id} floorplan={floorplan} size={size} onPlacementError={(message) => { if (placing) setPlacementError({ placing, message }) }} />}
-      {placing && gripenCursorActive && <img
-        ref={gripenCursorImage}
-        src="/gripen-cursor.png"
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="pointer-events-none absolute left-0 top-0 z-50 h-[51px] w-14 select-none object-contain will-change-transform"
-        style={{ transform: `translate3d(${gripenCursorPosition.current.x - 9}px, ${gripenCursorPosition.current.y - 9}px, 0)` }}
-      />}
+      {floorplan && size.width > 0 && <FloorStage key={floorplan.id} floorplan={floorplan} size={size} onPlacementError={(message) => { if (placing) setPlacementError({ placing, message }) }} onCursorModeChange={setCursorMode} />}
       <PlacingHint error={placementError?.placing === placing ? placementError.message : null} />
     </main>
   )
@@ -214,10 +191,12 @@ function FloorStage({
   floorplan,
   size,
   onPlacementError,
+  onCursorModeChange,
 }: {
   floorplan: Floorplan
   size: { width: number; height: number }
   onPlacementError: (message: string) => void
+  onCursorModeChange: (mode: 'gripen' | 'hand' | 'grabbing') => void
 }) {
   const loadingBays = usePlanner((s) => s.loadingBays)
   const loadingBayDoors = usePlanner((s) => s.loadingBayDoors)
@@ -278,6 +257,9 @@ function FloorStage({
   const spacePan = useSpacePan()
   const panningEnabled = navigationTool === 'hand' || spacePan
   const fit = baseFit * zoom
+  useEffect(() => {
+    onCursorModeChange(placing ? 'gripen' : panActive ? 'grabbing' : panningEnabled ? 'hand' : 'gripen')
+  }, [onCursorModeChange, panActive, panningEnabled, placing])
   // Keep the full world bounds centred at the current zoom, then apply any user panning.
   const originX = Math.round((size.width - worldW * fit) / 2 - worldBounds.minX * SCALE * fit + pan.x)
   const originY = Math.round((viewH - worldH * fit) / 2 - worldBounds.minY * SCALE * fit + pan.y)
